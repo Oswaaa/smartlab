@@ -122,7 +122,7 @@ class WorkflowRuntimeServiceTest {
 
         Task result = runtime.completeTerminationIfSettled(5L);
 
-        assertEquals("ABORTED", result.getTaskStatus());
+        assertEquals("TERMINATED", result.getTaskStatus());
         verify(tasks).updateById(task);
     }
 

@@ -16,7 +16,7 @@
     },
     "TaskLifecycleState": {
       "type": "string",
-      "enum": [ "PENDING", "RUNNING", "PAUSED", "TERMINATING", "SUCCEEDED", "FAILED", "TERMINATED", "ABORTED" ],
+      "enum": [ "PENDING", "RUNNING", "PAUSED", "TERMINATING", "SUCCEEDED", "FAILED", "TERMINATED" ],
       "description": "任务实例整体生命周期状态，对应数据库TASK_STATUS；工作流模型本身不具有运行生命周期"
     },
     "WorkflowInterfaceSnapshotItem": {

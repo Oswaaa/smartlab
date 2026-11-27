@@ -203,7 +203,7 @@ class TaskServiceTest {
 
         Task result = service.completeTerminationIfSettled(7L);
 
-        assertEquals("ABORTED", result.getTaskStatus());
+        assertEquals("TERMINATED", result.getTaskStatus());
         verify(taskMapper).updateById(task);
     }
 

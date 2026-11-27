@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="650" viewBox="0 0 1120 650">
+  <rect width="1120" height="650" fill="#ffffff"/>
+  <text x="56" y="58" font-family="Arial, sans-serif" font-size="27" font-weight="700" fill="#17212b">Reactor workflow fixture simulation</text>
+  <text x="56" y="88" font-family="Arial, sans-serif" font-size="15" fill="#53616d">Single task · local SmartLab reactor fixture · simulated time to target (s)</text>
+  <text x="56" y="142" font-family="Arial, sans-serif" font-size="15" font-weight="700" fill="#28343e">Action</text>
+  <text x="450" y="142" font-family="Arial, sans-serif" font-size="15" font-weight="700" fill="#28343e">Requested duration</text>
+  <text x="700" y="142" font-family="Arial, sans-serif" font-size="15" font-weight="700" fill="#28343e">Fixture time to target</text>
+  <line x1="56" y1="158" x2="1064" y2="158" stroke="#cbd3d9"/>
+  <g font-family="Arial, sans-serif" font-size="15" fill="#28343e">
+    <text x="56" y="207">1 · Pressurize → 3 MPa</text><text x="450" y="207">10 s</text><text x="700" y="207">9.2 s</text>
+    <text x="56" y="277">2 · Heat → 200 °C</text><text x="450" y="277">20 s</text><text x="700" y="277">24.2 s</text>
+    <text x="56" y="347">3 · Pressurize → 5 MPa</text><text x="450" y="347">30 s</text><text x="700" y="347">7.4 s</text>
+    <text x="56" y="417">4 · Else: pressurize → 3 MPa</text><text x="450" y="417">10 s</text><text x="700" y="417">7.4 s</text>
+  </g>
+  <g fill="#dce3e8"><rect x="450" y="220" width="200" height="15" rx="3"/><rect x="450" y="290" width="400" height="15" rx="3"/><rect x="450" y="360" width="600" height="15" rx="3"/><rect x="450" y="430" width="200" height="15" rx="3"/></g>
+  <g fill="#286b8e"><rect x="450" y="240" width="184" height="15" rx="3"/><rect x="450" y="310" width="484" height="15" rx="3"/><rect x="450" y="380" width="148" height="15" rx="3"/><rect x="450" y="450" width="148" height="15" rx="3"/></g>
+  <g font-family="Arial, sans-serif" font-size="13" fill="#53616d"><rect x="56" y="493" width="13" height="13" fill="#dce3e8"/><text x="77" y="505">Requested duration</text><rect x="240" y="493" width="13" height="13" fill="#286b8e"/><text x="261" y="505">Simulated time to target</text><text x="450" y="505">Scale: 20 px = 1 s</text></g>
+  <rect x="56" y="540" width="1008" height="68" rx="6" fill="#f3f6f8"/>
+  <text x="76" y="568" font-family="Arial, sans-serif" font-size="16" font-weight="700" fill="#17212b">Branch result: pressure after step 3 = 5 MPa; 5 &lt; 3 is false → else branch selected.</text>
+  <text x="76" y="591" font-family="Arial, sans-serif" font-size="13" fill="#53616d">The fixture completes on target attainment; elapsed time is not a hold-duration measurement. Temperature-sensor action (300 °C) is not replayed.</text>
+</svg>

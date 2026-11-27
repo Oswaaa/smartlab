@@ -82,7 +82,7 @@
               :instances="instances"
               :instance-components="instanceComponents"
               :retired="retired"
-              @refresh-snapshot="fetchSnapshot"
+              @refresh-snapshot="refreshSnapshot"
             />
           </el-tab-pane>
           <el-tab-pane label="结构拓扑" name="components">
@@ -155,6 +155,7 @@ import { computed, onUnmounted, ref, watch } from 'vue'
 import { Close, CopyDocument, WarningFilled } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAuthStore } from '../../../../stores/authStore'
+import { useDeviceSnapshotStore } from '../../../../stores/deviceSnapshotStore'
 import InstanceRuntimeTab from './InstanceRuntimeTab.vue'
 import InstanceControlTab from './InstanceControlTab.vue'
 import InstanceComponentsTab from './InstanceComponentsTab.vue'
@@ -163,7 +164,7 @@ import InstanceConstraintsTab from './InstanceConstraintsTab.vue'
 import InstanceAssetTab from './InstanceAssetTab.vue'
 import * as api from './deviceInstanceApi'
 import { asArray, buildInstanceSavePayload, cloneInstanceForEdit, constraintsFromSource, findModelById, getModelName } from './normalizers'
-import type { AdapterDevicePoint, AdapterOption, DeviceInstance, DeviceModel, DeviceSnapshot, InstanceConstraint } from './types'
+import type { AdapterDevicePoint, AdapterOption, DeviceInstance, DeviceModel, InstanceConstraint } from './types'
 
 const props = defineProps<{
   modelValue: boolean
@@ -182,16 +183,20 @@ const emit = defineEmits<{
 }>()
 
 const authStore = useAuthStore()
+const deviceSnapshotStore = useDeviceSnapshotStore()
 const activeInstance = ref<DeviceInstance | null>(null)
 const activeTab = ref('status')
-const snapshot = ref<DeviceSnapshot | null>(null)
-const lastSnapshotTime = ref('-')
+const snapshot = computed(() => deviceSnapshotStore.snapshotOf(activeInstance.value?.instanceId))
+const lastSnapshotTime = computed(() => {
+  const timestamp = deviceSnapshotStore.updatedAtOf(activeInstance.value?.instanceId)
+  return timestamp == null ? '-' : new Date(timestamp).toLocaleTimeString('zh-CN', { hour12: false })
+})
 const localConstraints = ref<InstanceConstraint[]>([])
 const instanceComponents = ref<any[]>([])
 const devicePoints = ref<AdapterDevicePoint[]>([])
 const saving = ref(false)
 const clearingException = ref('')
-let pollingTimer: any = null
+let releaseSnapshot: (() => void) | null = null
 
 const retired = computed(() => activeInstance.value?.lifecycleStatus === 'RETIRED')
 const online = computed(() => {
@@ -211,34 +216,18 @@ const assetModels = computed(() => {
   return [...map.values()]
 })
 
-const fetchSnapshot = async () => {
+const refreshSnapshot = () => deviceSnapshotStore.refresh(activeInstance.value?.instanceId)
+
+const startSnapshotUpdates = () => {
+  releaseSnapshot?.()
+  releaseSnapshot = null
   const id = activeInstance.value?.instanceId
-  if (!id || !props.modelValue) return
-  try {
-    const data = await api.getSnapshot(id)
-    if (activeInstance.value?.instanceId !== id || !props.modelValue) return
-    if (data?.success) {
-      snapshot.value = data.data || null
-      lastSnapshotTime.value = new Date().toLocaleTimeString('zh-CN', { hour12: false })
-    }
-  } catch {
-    if (activeInstance.value?.instanceId !== id || !props.modelValue) return
-    snapshot.value = null
+  if (!id) return
+  if (retired.value) {
+    void deviceSnapshotStore.refresh(id)
+    return
   }
-}
-
-const stopPolling = () => {
-  if (pollingTimer) {
-    clearInterval(pollingTimer)
-    pollingTimer = null
-  }
-}
-
-const startPolling = () => {
-  stopPolling()
-  fetchSnapshot()
-  if (retired.value) return
-  pollingTimer = setInterval(fetchSnapshot, 1000)
+  releaseSnapshot = deviceSnapshotStore.acquire(id)
 }
 
 const loadComponents = async () => {
@@ -301,7 +290,7 @@ const clearExceptionState = async (violationStateName: string) => {
       return
     }
     ElMessage.success('异常已解除')
-    await fetchSnapshot()
+    await refreshSnapshot()
   } catch (error: any) {
     if (error !== 'cancel' && error !== 'close') ElMessage.error(error.response?.data?.message || error.message || '解除异常失败')
   } finally {
@@ -345,8 +334,8 @@ const retireActive = async () => {
 }
 
 const onClose = () => {
-  stopPolling()
-  snapshot.value = null
+  releaseSnapshot?.()
+  releaseSnapshot = null
   activeInstance.value = null
   instanceComponents.value = []
   devicePoints.value = []
@@ -356,13 +345,12 @@ watch(
   () => [props.modelValue, props.instance] as const,
   ([visible, instance]) => {
     if (!visible || !instance) {
-      stopPolling()
+      releaseSnapshot?.()
+      releaseSnapshot = null
       return
     }
     activeInstance.value = cloneInstanceForEdit(instance)
     activeTab.value = 'status'
-    snapshot.value = null
-    lastSnapshotTime.value = '-'
     instanceComponents.value = []
     devicePoints.value = []
     const model = findModelById(activeInstance.value.modelId, props.models, props.modelOptions)
@@ -372,11 +360,14 @@ watch(
     localConstraints.value = constraintsFromSource(list)
     if (!retired.value) loadDevicePoints(activeInstance.value.boundAdapterName)
     loadComponents()
-    startPolling()
+    startSnapshotUpdates()
   }
 )
 
-onUnmounted(stopPolling)
+onUnmounted(() => {
+  releaseSnapshot?.()
+  releaseSnapshot = null
+})
 </script>
 
 <style scoped>

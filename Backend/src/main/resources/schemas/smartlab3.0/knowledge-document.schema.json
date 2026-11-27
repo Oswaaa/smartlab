@@ -1,0 +1,185 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "knowledge-document.schema.json",
+  "title": "Adapter 知识索引文档",
+  "description": "保存原文切片、定位、版本及向量索引引用；检索命中用于理解和引用，不能直接成为操作授权。READY 的向量必须与切片内容及所用嵌入模型一致。",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "$ref": "common.schema.json#/definitions/SchemaVersion"
+    },
+    "metadata": {
+      "$ref": "common.schema.json#/definitions/DocumentMeta"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "ADAPTER_CODE",
+        "ADAPTER_MANIFEST",
+        "MANUAL",
+        "SOP",
+        "DERIVED_CAPABILITY",
+        "DERIVED_STATE"
+      ]
+    },
+    "source": {
+      "$ref": "common.schema.json#/definitions/SourceRef"
+    },
+    "adapter": {
+      "$ref": "common.schema.json#/definitions/AdapterRef"
+    },
+    "derivedDocument": {
+      "$ref": "common.schema.json#/definitions/DocumentRef"
+    },
+    "accessRoles": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "indexStatus": {
+      "type": "string",
+      "enum": [
+        "PENDING",
+        "READY",
+        "STALE",
+        "FAILED"
+      ]
+    },
+    "chunks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "chunkId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1
+          },
+          "contentHash": {
+            "$ref": "common.schema.json#/definitions/Digest"
+          },
+          "locator": {
+            "type": "string",
+            "minLength": 1
+          },
+          "operations": {
+            "type": "array",
+            "items": {
+              "$ref": "common.schema.json#/definitions/OperationRef"
+            },
+            "minItems": 0
+          },
+          "embedding": {
+            "type": "object",
+            "properties": {
+              "model": {
+                "type": "string",
+                "minLength": 1
+              },
+              "modelVersion": {
+                "type": "string",
+                "minLength": 1
+              },
+              "dimensions": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "vectorId": {
+                "type": "string",
+                "minLength": 1,
+                "description": "向量存储内的记录 ID。"
+              },
+              "embeddedTextHash": {
+                "$ref": "common.schema.json#/definitions/Digest"
+              },
+              "createdAt": {
+                "$ref": "common.schema.json#/definitions/Timestamp"
+              }
+            },
+            "required": [
+              "model",
+              "modelVersion",
+              "dimensions",
+              "vectorId",
+              "embeddedTextHash",
+              "createdAt"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "chunkId",
+          "text",
+          "contentHash",
+          "locator",
+          "operations"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "metadata",
+    "kind",
+    "source",
+    "adapter",
+    "accessRoles",
+    "indexStatus",
+    "chunks"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "indexStatus": {
+            "const": "READY"
+          }
+        },
+        "required": [
+          "indexStatus"
+        ]
+      },
+      "then": {
+        "properties": {
+          "chunks": {
+            "items": {
+              "required": [
+                "embedding"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "DERIVED_CAPABILITY",
+              "DERIVED_STATE"
+            ]
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "required": [
+          "derivedDocument"
+        ]
+      }
+    }
+  ]
+}

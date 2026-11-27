@@ -61,12 +61,25 @@ class AgentDocumentsTest {
                 null, 11L, null, true,
                 List.of("start", "heat", "end"),
                 List.of(List.of("start", "heat", "end")),
+                List.of(),
                 List.of()));
         assertFalse(result.has("definition"));
         assertTrue(result.path("walkable").asBoolean());
         assertEquals(11L, result.path("flowModelId").asLong());
         assertEquals("heat", result.path("pathTaken").get(1).asText());
         assertFalse(result.path("blocking").asBoolean());
+    }
+
+    @Test
+    void simulationIssuesReachTheModelAsFactsWithoutFixSuggestions() {
+        JsonNode result = AgentDocuments.simulationNode(new WorkflowSimulationReport(
+                null, 11L, null, false, List.of(), List.of(), List.of(),
+                List.of(new WorkflowIssue("SIM_TRIGGER_NO_ROUTE", "SIMULATION", "trigger-path", "workflow", "3",
+                        true, "branch.out_1 发出了 ACTIVE，但没有连接到下游节点", "将输出接口连接到下一节点的输入接口"))));
+        JsonNode issue = result.path("issues").get(0);
+        assertEquals("branch.out_1 发出了 ACTIVE，但没有连接到下游节点", issue.path("message").asText());
+        assertFalse(issue.has("suggestion"));
+        assertFalse(issue.has("repair"));
     }
 
     @Test
@@ -86,5 +99,42 @@ class AgentDocumentsTest {
         assertEquals("NODE_TO_DEVICE", connectionProperties.path("connectionType").path("enum").get(1).asText());
         assertFalse(connectionProperties.has("fromNodeId"));
         assertFalse(nodeProperties.has("fromNodeId"));
+    }
+
+    @Test
+    void applyWorkflowPatchUpsertsNodesAndReplacesConnections() throws Exception {
+        JsonNode base = JsonNodeSupport.MAPPER.readTree("""
+                {
+                  "metadata": {"flowModelName": "测试流程"},
+                  "nodes": [
+                    {"name": "start", "nodeType": "FUNC_NODE", "functionType": "START", "ports": []},
+                    {"name": "heat", "nodeType": "DEV_NODE", "deviceModelId": 41, "capability": {"capabilityName": "capability_1", "capabilityParameters": {"parameter_1": 100}}, "ports": []},
+                    {"name": "end", "nodeType": "FUNC_NODE", "functionType": "END", "ports": []}
+                  ],
+                  "interfaceConnections": [
+                    {"connectionType": "NODE_TO_NODE", "source": {"nodeName": "start", "interfaceName": "Interface_workflow_out"}, "target": {"nodeName": "end", "interfaceName": "Interface_workflow_in"}}
+                  ],
+                  "portConnections": []
+                }
+                """);
+        JsonNode patch = JsonNodeSupport.MAPPER.readTree("""
+                {
+                  "upsertNodes": [
+                    {"name": "heat", "nodeType": "DEV_NODE", "deviceModelId": 41, "capability": {"capabilityName": "capability_1", "capabilityParameters": {"parameter_1": 200}}, "ports": []}
+                  ],
+                  "removeInterfaceConnections": [
+                    {"connectionType": "NODE_TO_NODE", "source": {"nodeName": "start"}, "target": {"nodeName": "end"}}
+                  ],
+                  "addInterfaceConnections": [
+                    {"connectionType": "NODE_TO_NODE", "source": {"nodeName": "start", "interfaceName": "Interface_workflow_out"}, "target": {"nodeName": "heat", "interfaceName": "Interface_workflow_in"}},
+                    {"connectionType": "NODE_TO_NODE", "source": {"nodeName": "heat", "interfaceName": "Interface_workflow_out"}, "target": {"nodeName": "end", "interfaceName": "Interface_workflow_in"}}
+                  ]
+                }
+                """);
+        JsonNode patched = AgentDocuments.applyWorkflowPatch(base, patch);
+        assertEquals(3, patched.path("nodes").size());
+        assertEquals(200, patched.path("nodes").get(1).path("capability").path("capabilityParameters").path("parameter_1").asInt());
+        assertEquals(2, patched.path("interfaceConnections").size());
+        assertEquals("heat", patched.path("interfaceConnections").get(0).path("target").path("nodeName").asText());
     }
 }

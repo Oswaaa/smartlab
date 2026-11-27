@@ -204,6 +204,7 @@ import { Connection, CopyDocument, Warning } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { normalizeManualControlCapabilities } from '../../../../utils/manualControlCapabilities.js'
 import { useConsoleStore } from '../../../../stores/consoleStore'
+import { useDeviceSnapshotStore } from '../../../../stores/deviceSnapshotStore'
 import { manualControlSignals } from '../deviceModel/deviceModelConstants'
 import * as api from './deviceInstanceApi'
 import {
@@ -234,6 +235,7 @@ const emit = defineEmits<{
 }>()
 
 const consoleStore = useConsoleStore()
+const deviceSnapshotStore = useDeviceSnapshotStore()
 const sendingControl = ref(false)
 const resettingControl = ref(false)
 const abortingControl = ref(false)
@@ -247,12 +249,12 @@ const virtualMachines = ref<VirtualMachineView[]>([])
 const selectedTargetKey = ref('physical')
 const applyingVirtual = ref(false)
 const releasingVirtual = ref(false)
-const virtualSnapshot = ref<DeviceSnapshot | null>(null)
-let virtualSnapshotTimer: any = null
+let releaseVirtualSnapshot: (() => void) | null = null
 
 const selectedVirtual = computed(() =>
   virtualMachines.value.find(vm => String(vm.leaseId) === selectedTargetKey.value) || null
 )
+const virtualSnapshot = computed(() => deviceSnapshotStore.snapshotOf(selectedVirtual.value?.virtualInstanceId))
 const controlSnapshot = computed(() => selectedVirtual.value ? virtualSnapshot.value : props.snapshot)
 const commandTargetId = computed(() =>
   selectedVirtual.value ? String(selectedVirtual.value.virtualInstanceId) : (props.instance?.instanceId || '')
@@ -461,29 +463,8 @@ const selectControlCapability = (groupKey: string, capName: string) => {
 const virtualOptionLabel = (vm: VirtualMachineView) =>
   vm.virtualDevicePoint || vm.instanceName || `虚拟机 #${vm.leaseId}`
 
-const stopVirtualSnapshotPoll = () => {
-  if (virtualSnapshotTimer) {
-    clearInterval(virtualSnapshotTimer)
-    virtualSnapshotTimer = null
-  }
-}
-
-const fetchVirtualSnapshot = async () => {
-  const virtualId = selectedVirtual.value?.virtualInstanceId
-  if (!virtualId) {
-    virtualSnapshot.value = null
-    return
-  }
-  try {
-    const data = await api.getSnapshot(String(virtualId))
-    if (selectedVirtual.value?.virtualInstanceId !== virtualId) return
-    if (data?.success) virtualSnapshot.value = data.data || null
-    else virtualSnapshot.value = null
-  } catch {
-    if (selectedVirtual.value?.virtualInstanceId !== virtualId) return
-    virtualSnapshot.value = null
-  }
-}
+const refreshVirtualSnapshot = () =>
+  deviceSnapshotStore.refresh(selectedVirtual.value?.virtualInstanceId)
 
 const loadVirtualMachines = async () => {
   const physicalId = props.instance?.instanceId
@@ -569,14 +550,16 @@ watch(
 )
 
 watch(selectedVirtual, (vm) => {
-  stopVirtualSnapshotPoll()
-  virtualSnapshot.value = null
-  if (!vm) return
-  fetchVirtualSnapshot()
-  virtualSnapshotTimer = setInterval(fetchVirtualSnapshot, 1000)
+  releaseVirtualSnapshot?.()
+  releaseVirtualSnapshot = vm
+    ? deviceSnapshotStore.acquire(vm.virtualInstanceId)
+    : null
 })
 
-onUnmounted(stopVirtualSnapshotPoll)
+onUnmounted(() => {
+  releaseVirtualSnapshot?.()
+  releaseVirtualSnapshot = null
+})
 
 const parameterValueEmpty = (param: any, value: any) => {
   if (isBooleanType(param.dataType)) return value == null
@@ -646,7 +629,7 @@ const sendManualCommand = async () => {
     })
     if (data?.success) {
       emit('refresh-snapshot')
-      if (selectedVirtual.value) await fetchVirtualSnapshot()
+      if (selectedVirtual.value) await refreshVirtualSnapshot()
     } else {
       const errMsg = data?.message || '未知异常'
       appendConsoleLog('失败', 'fail', `指令发送被拒: ${errMsg}`)
@@ -683,7 +666,7 @@ const handleAbortCommand = async () => {
     if (data?.success) {
       ElMessage.success('终止信号已下发')
       emit('refresh-snapshot')
-      if (selectedVirtual.value) await fetchVirtualSnapshot()
+      if (selectedVirtual.value) await refreshVirtualSnapshot()
     } else {
       const errMsg = data?.message || '终止请求被拒'
       appendConsoleLog('失败', 'fail', `终止被拒: ${errMsg}`)
@@ -721,7 +704,7 @@ const handleForceResetCommand = async () => {
       ElMessage.success('已成功人工复位')
       appendConsoleLog('系统', 'info', '已发送人工复位信号 (MANUAL_EXECUTE_RESET)，状态机已恢复空闲就绪 (IDLE)')
       emit('refresh-snapshot')
-      if (selectedVirtual.value) await fetchVirtualSnapshot()
+      if (selectedVirtual.value) await refreshVirtualSnapshot()
     } else {
       ElMessage.error(`复位失败: ${data?.message || '未知错误'}`)
     }

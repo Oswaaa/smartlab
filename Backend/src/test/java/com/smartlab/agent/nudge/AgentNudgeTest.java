@@ -30,6 +30,7 @@ class AgentNudgeTest {
         assertTrue(nudge.contains("不要再整表列出"));
         assertTrue(nudge.contains("validate_workflow"));
         assertTrue(nudge.contains("get_device_model"));
+        assertTrue(nudge.contains("\"rejected\": true"));
         assertTrue(nudge.contains("【数据端口】"));
         assertFalse(nudge.contains("先调用 list_device_catalog"));
     }

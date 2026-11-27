@@ -1,0 +1,337 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "execution-policy.schema.json",
+  "title": "调用准入与运行约束策略",
+  "description": "在统一执行入口强制执行；拒绝优先。执行器加载独立系统策略，实验方案不能省略或覆盖它。规则的 when 为 true 时触发 effect；未知条件进入 HOLD，不能放行。",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "$ref": "common.schema.json#/definitions/SchemaVersion"
+    },
+    "metadata": {
+      "$ref": "common.schema.json#/definitions/DocumentMeta"
+    },
+    "authority": {
+      "type": "string",
+      "enum": [
+        "SYSTEM_SAFETY",
+        "EXPERIMENT"
+      ]
+    },
+    "defaultDecision": {
+      "const": "DENY"
+    },
+    "unknownConditionDecision": {
+      "const": "HOLD"
+    },
+    "combiningAlgorithm": {
+      "const": "ALL_APPLICABLE_POLICIES_DENY_OVERRIDES"
+    },
+    "grants": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "grantId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "actorRoles": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          },
+          "scope": {
+            "type": "object",
+            "properties": {
+              "deviceIds": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "operations": {
+                "type": "array",
+                "items": {
+                  "$ref": "common.schema.json#/definitions/OperationRef"
+                },
+                "minItems": 1
+              }
+            },
+            "required": [
+              "deviceIds",
+              "operations"
+            ],
+            "additionalProperties": false
+          },
+          "modes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "SIMULATION",
+                "PHYSICAL"
+              ]
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          },
+          "requiresHumanApproval": {
+            "type": "boolean"
+          },
+          "maxConcurrentInvocations": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "maxCallsPerMinute": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "grantId",
+          "actorRoles",
+          "scope",
+          "modes",
+          "requiresHumanApproval",
+          "maxConcurrentInvocations",
+          "maxCallsPerMinute"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "ruleId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "BEFORE_DISPATCH",
+              "DURING_EXECUTION"
+            ]
+          },
+          "scope": {
+            "type": "object",
+            "properties": {
+              "deviceIds": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "operations": {
+                "type": "array",
+                "items": {
+                  "$ref": "common.schema.json#/definitions/OperationRef"
+                },
+                "minItems": 1
+              }
+            },
+            "required": [
+              "deviceIds",
+              "operations"
+            ],
+            "additionalProperties": false
+          },
+          "when": {
+            "$ref": "common.schema.json#/definitions/Condition"
+          },
+          "sustainMs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "effect": {
+            "type": "string",
+            "enum": [
+              "DENY",
+              "REQUIRE_APPROVAL",
+              "HOLD",
+              "STOP",
+              "ALERT"
+            ]
+          },
+          "stopInvocation": {
+            "type": "object",
+            "properties": {
+              "device": {
+                "$ref": "common.schema.json#/definitions/DeviceRef"
+              },
+              "operation": {
+                "$ref": "common.schema.json#/definitions/OperationRef"
+              },
+              "input": {
+                "type": "object"
+              }
+            },
+            "required": [
+              "device",
+              "operation",
+              "input"
+            ],
+            "additionalProperties": false
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "common.schema.json#/definitions/SourceRef"
+            },
+            "minItems": 0
+          }
+        },
+        "required": [
+          "ruleId",
+          "description",
+          "stage",
+          "scope",
+          "when",
+          "effect",
+          "sources"
+        ],
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "stage": {
+                  "const": "BEFORE_DISPATCH"
+                }
+              },
+              "required": [
+                "stage"
+              ]
+            },
+            "then": {
+              "properties": {
+                "effect": {
+                  "enum": [
+                    "DENY",
+                    "REQUIRE_APPROVAL"
+                  ]
+                }
+              },
+              "not": {
+                "required": [
+                  "sustainMs"
+                ]
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "stage": {
+                  "const": "DURING_EXECUTION"
+                }
+              },
+              "required": [
+                "stage"
+              ]
+            },
+            "then": {
+              "properties": {
+                "effect": {
+                  "enum": [
+                    "HOLD",
+                    "STOP",
+                    "ALERT"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "effect": {
+                  "const": "STOP"
+                }
+              },
+              "required": [
+                "effect"
+              ]
+            },
+            "then": {
+              "required": [
+                "stopInvocation"
+              ]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "effect": {
+                  "enum": [
+                    "DENY",
+                    "REQUIRE_APPROVAL",
+                    "HOLD",
+                    "ALERT"
+                  ]
+                }
+              },
+              "required": [
+                "effect"
+              ]
+            },
+            "then": {
+              "not": {
+                "required": [
+                  "stopInvocation"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "minItems": 0
+    },
+    "validFrom": {
+      "$ref": "common.schema.json#/definitions/Timestamp"
+    },
+    "validUntil": {
+      "$ref": "common.schema.json#/definitions/Timestamp"
+    },
+    "documentStatus": {
+      "type": "string",
+      "enum": [
+        "DRAFT",
+        "READY_FOR_REVIEW"
+      ],
+      "description": "仅表示作者准备状态；核验和批准由外部审核记录确定，不在被审核内容内自我声明。"
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "metadata",
+    "authority",
+    "defaultDecision",
+    "unknownConditionDecision",
+    "combiningAlgorithm",
+    "grants",
+    "rules",
+    "validFrom",
+    "validUntil",
+    "documentStatus"
+  ],
+  "additionalProperties": false
+}

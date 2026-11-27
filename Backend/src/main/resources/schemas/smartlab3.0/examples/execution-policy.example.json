@@ -1,0 +1,137 @@
+{
+  "schemaVersion": "3.0.0",
+  "metadata": {
+    "documentId": "example-policy",
+    "revision": 1,
+    "title": "演示操作约束",
+    "createdAt": "2026-11-08T18:00:00+08:00",
+    "createdBy": {
+      "kind": "AGENT",
+      "id": "example-agent"
+    }
+  },
+  "authority": "SYSTEM_SAFETY",
+  "documentStatus": "READY_FOR_REVIEW",
+  "defaultDecision": "DENY",
+  "unknownConditionDecision": "HOLD",
+  "combiningAlgorithm": "ALL_APPLICABLE_POLICIES_DENY_OVERRIDES",
+  "grants": [
+    {
+      "grantId": "grant-simulation",
+      "actorRoles": [
+        "lab-operator"
+      ],
+      "scope": {
+        "deviceIds": [
+          "example-heater-01"
+        ],
+        "operations": [
+          {
+            "adapter": {
+              "adapterId": "example-heater",
+              "version": "demo-1",
+              "contentHash": "a62a20265c80f5ad11a71e1b148e727bd028a3c111a9effcf9f115640084e4e4"
+            },
+            "commandName": "set_temperature"
+          }
+        ]
+      },
+      "modes": [
+        "SIMULATION"
+      ],
+      "requiresHumanApproval": true,
+      "maxConcurrentInvocations": 1,
+      "maxCallsPerMinute": 5
+    }
+  ],
+  "rules": [
+    {
+      "ruleId": "deny-high-target",
+      "description": "演示调用前拒绝规则。",
+      "stage": "BEFORE_DISPATCH",
+      "scope": {
+        "deviceIds": [
+          "example-heater-01"
+        ],
+        "operations": [
+          {
+            "adapter": {
+              "adapterId": "example-heater",
+              "version": "demo-1",
+              "contentHash": "a62a20265c80f5ad11a71e1b148e727bd028a3c111a9effcf9f115640084e4e4"
+            },
+            "commandName": "set_temperature"
+          }
+        ]
+      },
+      "when": {
+        "left": {
+          "kind": "ARGUMENT",
+          "path": "/targetC"
+        },
+        "operator": "GT",
+        "right": {
+          "kind": "LITERAL",
+          "value": 60
+        }
+      },
+      "effect": "DENY",
+      "sources": [
+        {
+          "sourceId": "example-driver-manual",
+          "kind": "ADAPTER_MANIFEST",
+          "uri": "urn:smartlab:example:heater-manifest",
+          "version": "demo-1",
+          "contentHash": "0e4674b26742f7d5eb0490cf10eff9566d062f3ec19ce08291f3fc8624ab2237",
+          "locator": "set_temperature"
+        }
+      ]
+    },
+    {
+      "ruleId": "hold-high-observation",
+      "description": "演示运行时监控；HOLD 阻止后续调度，不声称设备已经停止。",
+      "stage": "DURING_EXECUTION",
+      "scope": {
+        "deviceIds": [
+          "example-heater-01"
+        ],
+        "operations": [
+          {
+            "adapter": {
+              "adapterId": "example-heater",
+              "version": "demo-1",
+              "contentHash": "a62a20265c80f5ad11a71e1b148e727bd028a3c111a9effcf9f115640084e4e4"
+            },
+            "commandName": "set_temperature"
+          }
+        ]
+      },
+      "when": {
+        "left": {
+          "kind": "OBSERVATION",
+          "deviceId": "example-heater-01",
+          "path": "/temperatureC",
+          "maxAgeMs": 2000
+        },
+        "operator": "GT",
+        "right": {
+          "kind": "LITERAL",
+          "value": 60
+        }
+      },
+      "effect": "HOLD",
+      "sources": [
+        {
+          "sourceId": "example-driver-manual",
+          "kind": "ADAPTER_MANIFEST",
+          "uri": "urn:smartlab:example:heater-manifest",
+          "version": "demo-1",
+          "contentHash": "0e4674b26742f7d5eb0490cf10eff9566d062f3ec19ce08291f3fc8624ab2237",
+          "locator": "set_temperature"
+        }
+      ]
+    }
+  ],
+  "validFrom": "2026-11-08T18:00:00+08:00",
+  "validUntil": "2026-11-09T18:00:00+08:00"
+}

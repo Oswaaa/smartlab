@@ -22,6 +22,7 @@ import com.smartlab.agent.tool.AgentTool;
 import com.smartlab.agent.tool.GetDeviceModelTool;
 import com.smartlab.agent.tool.ListDeviceCatalogTool;
 import com.smartlab.agent.tool.ListWorkflowCatalogTool;
+import com.smartlab.agent.tool.PatchWorkflowTool;
 import com.smartlab.agent.tool.SaveDraftTool;
 import com.smartlab.agent.tool.SimulateWorkflowTool;
 import com.smartlab.agent.tool.ValidateWorkflowTool;
@@ -53,6 +54,22 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class AgentLoopTest {
+    /** 最小的完整草稿：开始 → 一个设备动作 → 结束。 */
+    private static final String DOC = """
+            {"metadata":{"flowModelName":"加热","description":"先升温再保温"},
+             "nodes":[{"name":"开始","nodeType":"FUNC_NODE","functionType":"START","ports":[]},
+                      {"name":"反应釜加热","nodeType":"DEV_NODE","deviceModelId":41,
+                       "capability":{"capabilityName":"capability_1",
+                                     "capabilityParameters":{"parameter_1":80,"parameter_2":30}},"ports":[]},
+                      {"name":"结束","nodeType":"FUNC_NODE","functionType":"END","ports":[]}],
+             "interfaceConnections":[
+               {"connectionType":"NODE_TO_NODE","source":{"nodeName":"开始","interfaceName":"Interface_workflow_out"},
+                "target":{"nodeName":"反应釜加热","interfaceName":"Interface_workflow_in"}},
+               {"connectionType":"NODE_TO_NODE","source":{"nodeName":"反应釜加热","interfaceName":"Interface_workflow_out"},
+                "target":{"nodeName":"结束","interfaceName":"Interface_workflow_in"}}],
+             "portConnections":[]}
+            """;
+
     @Test
     void refusesSaveDraftBeforeCatalog() {
         WorkflowService workflows = mock(WorkflowService.class);
@@ -111,8 +128,9 @@ class AgentLoopTest {
 
         AgentLoop loop = loop(List.of(
                 listCatalogs(),
-                call("validate_workflow", "{\"document\":{\"metadata\":{\"flowModelName\":\"加热\"},\"nodes\":[]}}"),
-                call("save_draft", "{\"document\":{\"metadata\":{\"flowModelName\":\"加热\",\"description\":\"先升温再保温\"},\"nodes\":[]}}")
+                call("validate_workflow", "{\"document\":" + DOC + "}"),
+                call("simulate_workflow", "{}"),
+                call("save_draft", "{}")
         ), catalog, workflows);
 
         WorkflowGenerateResponse result = loop.generate("把样品加热到80度");
@@ -130,6 +148,7 @@ class AgentLoopTest {
         assertTrue(result.trace().contains("list_device_catalog"));
         assertTrue(result.trace().contains("list_workflow_catalog"));
         assertTrue(result.trace().contains("validate_workflow"));
+        assertTrue(result.trace().contains("simulate_workflow"));
         assertTrue(result.trace().contains("save_draft"));
         assertTrue(result.logs().stream().anyMatch(item -> "start".equals(item.kind())));
         assertTrue(result.logs().stream().anyMatch(item -> "llm_call".equals(item.kind())));
@@ -219,8 +238,9 @@ class AgentLoopTest {
         MockLlmClient llm = new MockLlmClient(List.of(
                 listCatalogs(),
                 new LlmCompletion("温度从哪来？数据端口怎么连？请确认后再写。", List.of()),
-                call("validate_workflow", "{\"document\":{\"metadata\":{\"flowModelName\":\"加热\"},\"nodes\":[]}}"),
-                call("save_draft", "{\"document\":{\"metadata\":{\"flowModelName\":\"加热\"},\"nodes\":[]}}")
+                call("validate_workflow", "{\"document\":" + DOC + "}"),
+                call("simulate_workflow", "{}"),
+                call("save_draft", "{}")
         ));
 
         WorkflowGenerateResponse result = loop(llm, catalog, workflows).generate("加热");
@@ -242,9 +262,10 @@ class AgentLoopTest {
         when(workflows.saveDraft(any())).thenReturn(savedPreparation());
         MockLlmClient llm = new MockLlmClient(List.of(
                 listCatalogs(),
-                call("validate_workflow", "{\"document\":{\"metadata\":{\"flowModelName\":\"加热\"},\"nodes\":[]}}"),
+                call("validate_workflow", "{\"document\":" + DOC + "}"),
                 new LlmCompletion("校验通过。请确认温度从哪来，我先不保存。", List.of()),
-                call("save_draft", "{\"document\":{\"metadata\":{\"flowModelName\":\"加热\"},\"nodes\":[]}}")
+                call("simulate_workflow", "{}"),
+                call("save_draft", "{}")
         ));
 
         loop(llm, catalog, workflows).generate("加热");
@@ -264,8 +285,9 @@ class AgentLoopTest {
         MockLlmClient llm = new MockLlmClient(List.of(
                 new LlmCompletion("我先规划流程步骤。", List.of()),
                 listCatalogs(),
-                call("validate_workflow", "{\"document\":{\"metadata\":{\"flowModelName\":\"加热\"},\"nodes\":[]}}"),
-                call("save_draft", "{\"document\":{\"metadata\":{\"flowModelName\":\"加热\"},\"nodes\":[]}}")
+                call("validate_workflow", "{\"document\":" + DOC + "}"),
+                call("simulate_workflow", "{}"),
+                call("save_draft", "{}")
         ));
 
         loop(llm, catalog, workflows).generate("帮我设计一个加热流程");
@@ -298,8 +320,9 @@ class AgentLoopTest {
 
         MockLlmClient llm = new MockLlmClient(List.of(
                 listCatalogs(),
-                call("validate_workflow", "{\"document\":{\"metadata\":{\"flowModelName\":\"加热\"},\"nodes\":[]}}"),
-                call("save_draft", "{\"document\":{\"metadata\":{\"flowModelName\":\"加热\"},\"nodes\":[]}}"),
+                call("validate_workflow", "{\"document\":" + DOC + "}"),
+                call("simulate_workflow", "{}"),
+                call("save_draft", "{}"),
                 new LlmCompletion("草稿已保存，编号 9。", List.of()),
                 new LlmCompletion("我先看看这个动作要注意什么。", List.of()),
                 call("prepare_device_action", "{\"instance\":\"反应釜1\",\"capability\":\"加热\",\"parameters\":{\"温度\":50}}"),
@@ -342,11 +365,17 @@ class AgentLoopTest {
                           {"name":"反应釜加热","nodeType":"DEV_NODE","deviceModelId":41,
                            "capability":{"capabilityName":"capability_1",
                                          "capabilityParameters":{"parameter_1":80,"parameter_2":30}}},
-                          {"name":"结束","nodeType":"FUNC_NODE","functionType":"END"}]}
+                          {"name":"结束","nodeType":"FUNC_NODE","functionType":"END"}],
+                 "interfaceConnections":[
+                   {"connectionType":"NODE_TO_NODE","source":{"nodeName":"开始","interfaceName":"Interface_workflow_out"},
+                    "target":{"nodeName":"反应釜加热","interfaceName":"Interface_workflow_in"}},
+                   {"connectionType":"NODE_TO_NODE","source":{"nodeName":"反应釜加热","interfaceName":"Interface_workflow_out"},
+                    "target":{"nodeName":"结束","interfaceName":"Interface_workflow_in"}}]}
                 """;
         MockLlmClient llm = new MockLlmClient(List.of(
                 listCatalogs(),
                 call("validate_workflow", "{\"document\":" + document + "}"),
+                call("simulate_workflow", "{}"),
                 call("save_draft", "{\"document\":" + document + "}")
         ));
         AgentLoop loop = loopWithDeviceCatalog(llm, catalog, workflows, deviceCatalog);
@@ -364,6 +393,123 @@ class AgentLoopTest {
         assertFalse(steps.get(1).contains("parameter_1"), steps.get(1));
     }
 
+    @Test
+    void saveIsRefusedUntilTheCurrentVersionIsSimulatedAgain() {
+        WorkflowService workflows = mock(WorkflowService.class);
+        DeviceCatalogAssembler catalog = mock(DeviceCatalogAssembler.class);
+        when(workflows.validate(any())).thenReturn(cleanPreparation());
+
+        AgentLoop loop = loop(List.of(
+                listCatalogs(),
+                call("validate_workflow", "{\"document\":" + DOC + "}"),
+                call("simulate_workflow", "{}"),
+                call("patch_workflow", "{\"metadata\":{\"description\":\"走图之后又改了一处\"}}"),
+                call("save_draft", "{}"),
+                call("simulate_workflow", "{}"),
+                call("save_draft", "{}")
+        ), catalog, workflows, 12);
+
+        WorkflowGenerateResponse result = loop.generate("设计一个反应釜加热流程");
+
+        assertTrue(result.logs().stream().anyMatch(item -> "gate".equals(item.kind())
+                && item.detail() != null && item.detail().contains("simulate_workflow")));
+        assertNotNull(result.card());
+        assertEquals("FLOW_DRAFT", result.card().kind());
+    }
+
+    @Test
+    void patchThatBreaksACleanDraftReportsRegressionAndCanBeReverted() {
+        WorkflowService workflows = mock(WorkflowService.class);
+        DeviceCatalogAssembler catalog = mock(DeviceCatalogAssembler.class);
+        when(workflows.validate(any())).thenReturn(cleanPreparation(), blockedPreparation(), cleanPreparation());
+
+        AgentLoop loop = loop(List.of(
+                listCatalogs(),
+                call("validate_workflow", "{\"document\":" + DOC + "}"),
+                call("patch_workflow", "{\"removeNodeNames\":[\"反应釜加热\"]}"),
+                call("patch_workflow", "{\"revertTo\":\"LAST_CLEAN\"}"),
+                call("simulate_workflow", "{}"),
+                call("save_draft", "{}")
+        ), catalog, workflows, 12);
+
+        WorkflowGenerateResponse result = loop.generate("设计一个反应釜加热流程");
+
+        assertTrue(result.logs().stream().anyMatch(item -> "tool_result".equals(item.kind())
+                && "patch_workflow".equals(item.title()) && item.payload() != null
+                && item.payload().contains("regression") && item.payload().contains("LAST_CLEAN")));
+        assertTrue(result.trace().contains("patch_workflow 退回 LAST_CLEAN"));
+        assertNotNull(result.card());
+        assertTrue(result.card().parameters().stream().anyMatch(row -> row.label().contains("反应釜加热")));
+    }
+
+    @Test
+    void rejectionReplyAfterCatalogsEndsTheTurnWithoutDraftOrNudge() {
+        WorkflowService workflows = mock(WorkflowService.class);
+        DeviceCatalogAssembler catalog = mock(DeviceCatalogAssembler.class);
+        String rejection = "核对后实验室做不了。\n```json\n{\"rejected\": true, \"reason\": \"缺少超声清洗能力，设备目录和已有流程中都没有\"}\n```";
+
+        AgentLoop loop = loop(List.of(
+                listCatalogs(),
+                new LlmCompletion(rejection, List.of())
+        ), catalog, workflows, 12);
+
+        WorkflowGenerateResponse result = loop.generate("设计一个流程：取出石英管后超声清洗 15 分钟");
+
+        assertNull(result.card());
+        assertTrue(result.summary().contains("缺少超声清洗能力"), result.summary());
+        assertTrue(result.summary().contains("没有生成流程草稿"), result.summary());
+        assertTrue(result.logs().stream().noneMatch(item -> "nudge".equals(item.kind())));
+        verify(workflows, never()).saveDraft(any());
+    }
+
+    @Test
+    void rejectionReasonParsesOnlyExplicitRejections() {
+        assertEquals("缺少真空泵", AgentLoop.rejectionReason("{\"rejected\": true, \"reason\": \"缺少真空泵\"}"));
+        assertEquals("", AgentLoop.rejectionReason("做不了 {\"rejected\":true}"));
+        assertNull(AgentLoop.rejectionReason("{\"rejected\": false}"));
+        assertNull(AgentLoop.rejectionReason("我先规划流程，rejected 这个词出现但不是 JSON"));
+        assertNull(AgentLoop.rejectionReason("缺少设备"));
+    }
+
+    @Test
+    void exhaustedRoundsHandOverTheLastVerifiedDraftInsteadOfTheBrokenOne() {
+        WorkflowService workflows = mock(WorkflowService.class);
+        DeviceCatalogAssembler catalog = mock(DeviceCatalogAssembler.class);
+        when(workflows.validate(any())).thenReturn(cleanPreparation(), blockedPreparation());
+        String breakIt = "{\"upsertNodes\":[{\"name\":\"坏节点\",\"nodeType\":\"FUNC_NODE\",\"functionType\":\"AGGREGATE\",\"ports\":[]}]}";
+
+        AgentLoop loop = loop(List.of(
+                listCatalogs(),
+                call("validate_workflow", "{\"document\":" + DOC + "}"),
+                call("simulate_workflow", "{}"),
+                call("patch_workflow", breakIt),
+                call("patch_workflow", breakIt),
+                call("patch_workflow", breakIt)
+        ), catalog, workflows, 6);
+
+        WorkflowGenerateResponse result = loop.generate("设计一个反应釜加热流程");
+
+        assertNotNull(result.card());
+        assertTrue(result.summary().contains("最大轮次"), result.summary());
+        assertTrue(result.card().parameters().stream().anyMatch(row -> row.label().contains("反应釜加热")));
+        assertTrue(result.card().parameters().stream().noneMatch(row -> row.label().contains("坏节点")));
+    }
+
+    private AgentLoop loop(List<LlmCompletion> completions, DeviceCatalogAssembler catalog,
+                           WorkflowService workflows, int maxRounds) {
+        AgentProperties properties = new AgentProperties();
+        properties.setBaseUrl("http://localhost/v1");
+        properties.setApiKey("test-key");
+        properties.setModel("test-model");
+        properties.setMaxRounds(maxRounds);
+        when(workflows.list()).thenReturn(List.of());
+        WorkflowSimulationService simulation = mock(WorkflowSimulationService.class);
+        when(simulation.simulate(any())).thenReturn(new WorkflowSimulationReport(
+                null, 9L, null, true, List.of(), List.of(), List.of(), List.of()));
+        return new AgentLoop(new MockLlmClient(completions), flowTools(catalog, workflows, simulation), List.of(),
+                new WorkflowGenerationSkill(), new AgentConceptDictionary(), properties, null);
+    }
+
     private AgentLoop loopWithDeviceCatalog(MockLlmClient llm, DeviceCatalogAssembler catalog,
                                             WorkflowService workflows, OperatorDeviceCatalog deviceCatalog) {
         AgentProperties properties = new AgentProperties();
@@ -374,13 +520,18 @@ class AgentLoopTest {
         when(workflows.list()).thenReturn(List.of());
         WorkflowSimulationService simulation = mock(WorkflowSimulationService.class);
         when(simulation.simulate(any())).thenReturn(new WorkflowSimulationReport(
-                null, 9L, null, true, List.of(), List.of(), List.of()));
-        List<AgentTool> tools = new ArrayList<>(List.of(
+                null, 9L, null, true, List.of(), List.of(), List.of(), List.of()));
+        return new AgentLoop(llm, flowTools(catalog, workflows, simulation), List.of(), new WorkflowGenerationSkill(),
+                new AgentConceptDictionary(), properties, deviceCatalog);
+    }
+
+    private List<AgentTool> flowTools(DeviceCatalogAssembler catalog, WorkflowService workflows,
+                                      WorkflowSimulationService simulation) {
+        return new ArrayList<>(List.of(
                 new ListDeviceCatalogTool(catalog), new ListWorkflowCatalogTool(workflows),
                 new GetDeviceModelTool(catalog), new ValidateWorkflowTool(workflows),
-                new SimulateWorkflowTool(simulation), new SaveDraftTool(workflows)));
-        return new AgentLoop(llm, tools, List.of(), new WorkflowGenerationSkill(),
-                new AgentConceptDictionary(), properties, deviceCatalog);
+                new PatchWorkflowTool(workflows), new SimulateWorkflowTool(simulation),
+                new SaveDraftTool(workflows)));
     }
 
     private AgentLoop loop(List<LlmCompletion> completions, DeviceCatalogAssembler catalog, WorkflowService workflows) {
@@ -401,11 +552,8 @@ class AgentLoopTest {
         when(workflows.list()).thenReturn(List.of());
         WorkflowSimulationService simulation = mock(WorkflowSimulationService.class);
         when(simulation.simulate(any())).thenReturn(new WorkflowSimulationReport(
-                null, 9L, null, true, List.of(), List.of(), List.of()));
-        List<AgentTool> flowTools = new ArrayList<>(List.of(
-                new ListDeviceCatalogTool(catalog), new ListWorkflowCatalogTool(workflows),
-                new GetDeviceModelTool(catalog), new ValidateWorkflowTool(workflows),
-                new SimulateWorkflowTool(simulation), new SaveDraftTool(workflows)));
+                null, 9L, null, true, List.of(), List.of(), List.of(), List.of()));
+        List<AgentTool> flowTools = flowTools(catalog, workflows, simulation);
         List<OperatorTool> operatorTools = new ArrayList<>();
         if (extraTool != null) operatorTools.add(extraTool);
         return new AgentLoop(

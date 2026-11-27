@@ -1,7 +1,9 @@
 package com.smartlab.management.service.db.workflow;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.BooleanNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.databind.node.TextNode;
 import com.smartlab.engine.constraint.ConstraintExpressionEvaluator;
 import com.smartlab.engine.workflow.WorkflowAssignmentExpression;
 import com.smartlab.engine.workflow.WorkflowConditionEvaluator;
@@ -15,20 +17,25 @@ import com.smartlab.global.util.JsonNodeSupport;
 import com.smartlab.management.dto.workflow.WorkflowIssue;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 
 /** Executes workflow trigger semantics over isolated in-memory path states. */
 @Component
 public class WorkflowTriggerPathSimulator {
-    private static final int MAX_UNKNOWN_BOOLEAN_INPUTS_PER_EVENT = 12;
+    private static final int MAX_UNKNOWN_FORKS_PER_EVENT = 4096;
 
     private final WorkflowConditionEvaluator conditionEvaluator;
     private final WorkflowTriggerSemantics triggerSemantics = new WorkflowTriggerSemantics();
@@ -46,18 +53,16 @@ public class WorkflowTriggerPathSimulator {
 
     SimulationResult simulate(WorkflowDefinitionCompiler.CompiledWorkflow workflow, int stateBudget,
                               Map<Long, String> deviceOutcomes) {
+        return simulate(workflow, stateBudget, deviceOutcomes, null);
+    }
+
+    SimulationResult simulate(WorkflowDefinitionCompiler.CompiledWorkflow workflow, int stateBudget,
+                              Map<Long, String> deviceOutcomes, SimulationContext context) {
         if (workflow == null || stateBudget <= 0) {
             return new SimulationResult(false, false, List.of(), List.of(), List.of(), List.of(issue(
                     "SIM_TRIGGER_INPUT", "", "触发器路径校验缺少流程或有效的状态预算", "重新提交流程后重试")));
         }
-        for (Map.Entry<Long, JsonNode> entry : workflow.nodes().entrySet()) {
-            if (WorkflowNodeType.SUBFLOW_NODE.name().equals(entry.getValue().path("nodeType").asText())) {
-                return new SimulationResult(false, false, List.of(), List.of(), List.of(), List.of(issue(
-                        "SIM_TRIGGER_UNKNOWN", String.valueOf(entry.getKey()),
-                        "当前无法在内存中展开子流程的触发器路径", "先单独模拟子流程，或暂时移除子流程节点")));
-            }
-        }
-        WorkflowPathState initial = initialState(workflow, deviceOutcomes);
+        WorkflowPathState initial = initialState(workflow, deviceOutcomes, context);
         initial.pendingEvents.add(new WorkflowPathEvent(WorkflowPathEvent.Type.LIFECYCLE,
                 workflow.startNodeIdRef(), null, null, null, null, "PENDING", List.of()));
         Deque<WorkflowPathState> pending = new ArrayDeque<>();
@@ -107,7 +112,17 @@ public class WorkflowTriggerPathSimulator {
                             failure.message(), failure.suggestion()));
                     paths.add(List.copyOf(fork.trace));
                 } else {
-                    pending.addLast(fork);
+                    SubflowExpansion expansion = expandSubflow(workflow, fork, event, stateBudget);
+                    if (expansion.issue() != null) {
+                        issues.add(pathIssue(expansion.issue().code(), fork, workflow,
+                                expansion.issue().message(), expansion.issue().suggestion()));
+                        paths.add(List.copyOf(fork.trace));
+                    } else {
+                        pending.addAll(expansion.states());
+                        expectedFailurePaths.addAll(expansion.expectedFailurePaths());
+                        paths.addAll(expansion.expectedFailurePaths());
+                        issues.addAll(expansion.issues());
+                    }
                 }
             }
         }
@@ -118,10 +133,80 @@ public class WorkflowTriggerPathSimulator {
         return new SimulationResult(complete, walkable, successfulPaths, expectedFailurePaths, paths, issues);
     }
 
+    private SubflowExpansion expandSubflow(WorkflowDefinitionCompiler.CompiledWorkflow workflow,
+                                            WorkflowPathState state, WorkflowPathEvent event, int stateBudget) {
+        JsonNode node = workflow.nodes().get(event.nodeIdRef());
+        if (node == null || !WorkflowNodeType.SUBFLOW_NODE.name().equals(node.path("nodeType").asText())
+                || event.type() != WorkflowPathEvent.Type.SIGNAL || !"ACTIVE".equals(event.signalName())
+                || !"RUNNING".equals(state.nodes.get(event.nodeIdRef()).lifecycle)) {
+            return SubflowExpansion.success(List.of(state));
+        }
+        SimulationContext context = state.simulationContext;
+        long subflowId = node.path("subFlowModelId").asLong(0);
+        if (context == null || context.subflowResolver() == null || subflowId <= 0) {
+            return SubflowExpansion.failed(issue("SIM_TRIGGER_SUBFLOW", String.valueOf(event.nodeIdRef()),
+                    workflow.nodeName(event.nodeIdRef()) + " 无法解析子流程定义", "为子流程节点指定可模拟的已保存流程"));
+        }
+        if (context.subflowStack().contains(subflowId)) {
+            return SubflowExpansion.failed(issue("SIM_TRIGGER_SUBFLOW_CYCLE", String.valueOf(event.nodeIdRef()),
+                    workflow.nodeName(event.nodeIdRef()) + " 引用了递归子流程 " + subflowId,
+                    "移除子流程之间的递归引用"));
+        }
+        SubflowDefinition child;
+        try {
+            child = context.subflowResolver().resolve(subflowId);
+        } catch (RuntimeException error) {
+            return SubflowExpansion.failed(issue("SIM_TRIGGER_SUBFLOW", String.valueOf(event.nodeIdRef()),
+                    workflow.nodeName(event.nodeIdRef()) + " 子流程加载失败：" + error.getMessage(),
+                    "检查子流程是否存在且定义有效"));
+        }
+        if (child == null || child.workflow() == null) {
+            return SubflowExpansion.failed(issue("SIM_TRIGGER_SUBFLOW", String.valueOf(event.nodeIdRef()),
+                    workflow.nodeName(event.nodeIdRef()) + " 子流程定义不存在", "检查子流程 ID 与保存状态"));
+        }
+        Set<Long> stack = new LinkedHashSet<>(context.subflowStack());
+        stack.add(subflowId);
+        SimulationContext childContext = new SimulationContext(child.flowModelId(), child.interfaceConnections(),
+                context.deviceProbe(), context.subflowResolver(), stack);
+        SimulationResult childResult = simulate(child.workflow(), stateBudget, Map.of(), childContext);
+        if (!childResult.complete() || !childResult.issues().stream().noneMatch(WorkflowIssue::blocking)) {
+            WorkflowIssue childIssue = childResult.issues().stream().filter(WorkflowIssue::blocking).findFirst()
+                    .orElse(issue("SIM_TRIGGER_SUBFLOW", String.valueOf(event.nodeIdRef()),
+                            "子流程路径无法完整推演", "检查子流程触发器、设备探测和退出路径"));
+            return SubflowExpansion.failed(issue("SIM_TRIGGER_SUBFLOW", String.valueOf(event.nodeIdRef()),
+                    workflow.nodeName(event.nodeIdRef()) + " 子流程推演失败：" + childIssue.message(),
+                    childIssue.suggestion()));
+        }
+        List<WorkflowPathState> continuations = new ArrayList<>();
+        List<List<String>> expectedFailures = new ArrayList<>();
+        for (List<String> childPath : childResult.successfulPaths()) {
+            WorkflowPathState continuation = new WorkflowPathState(state);
+            continuation.trace.addAll(childPath);
+            continuation.pendingEvents.addLast(new WorkflowPathEvent(WorkflowPathEvent.Type.SIGNAL,
+                    event.nodeIdRef(), "Interface_workflow_in", "SUBFLOW_COMPLETED",
+                    JsonNodeSupport.objectNode(), null, null, List.of()));
+            continuations.add(continuation);
+        }
+        for (List<String> childPath : childResult.expectedFailurePaths()) {
+            WorkflowPathState failed = new WorkflowPathState(state);
+            failed.trace.addAll(childPath);
+            failed.nodes.get(event.nodeIdRef()).lifecycle = "FAILED";
+            failed.pendingEvents.clear();
+            expectedFailures.add(List.copyOf(failed.trace));
+        }
+        if (continuations.isEmpty() && expectedFailures.isEmpty()) {
+            return SubflowExpansion.failed(issue("SIM_TRIGGER_SUBFLOW", String.valueOf(event.nodeIdRef()),
+                    workflow.nodeName(event.nodeIdRef()) + " 子流程没有成功或明确失败的终点",
+                    "检查子流程是否有 END 或明确失败终点"));
+        }
+        return new SubflowExpansion(continuations, expectedFailures, childResult.issues(), null);
+    }
+
     private WorkflowPathState initialState(WorkflowDefinitionCompiler.CompiledWorkflow workflow,
-                                           Map<Long, String> deviceOutcomes) {
+                                           Map<Long, String> deviceOutcomes, SimulationContext context) {
         WorkflowPathState state = new WorkflowPathState();
         if (deviceOutcomes != null) state.deviceOutcomes.putAll(deviceOutcomes);
+        state.simulationContext = context;
         for (Map.Entry<Long, JsonNode> entry : new TreeMap<>(workflow.nodes()).entrySet()) {
             JsonNode node = entry.getValue();
             String initialLifecycle = node.path("lifecycle").path("initialStateName").asText("PENDING");
@@ -141,19 +226,26 @@ public class WorkflowTriggerPathSimulator {
             return ForkResult.failed(issue("SIM_TRIGGER_NODE", String.valueOf(event.nodeIdRef()),
                     "事件引用了不存在的流程节点", "重新编译流程后重试"));
         }
-        Set<String> booleanUnknowns = new LinkedHashSet<>();
+        Map<String, List<JsonNode>> sampleDomains = new LinkedHashMap<>();
         Set<String> unsupportedUnknowns = new LinkedHashSet<>();
         for (JsonNode interfaceNode : interfacesFor(node, event, nodeState.lifecycle)) {
             for (JsonNode trigger : arrayItems(interfaceNode.path("bindingTriggers"))) {
                 JsonNode condition = trigger.path("condition");
                 for (String object : condition.findValuesAsText("object")) {
+                    if (isSystemObject(object)) continue;
                     String variableName = rootVariable(object);
                     JsonNode declaration = variableDeclaration(node, variableName);
                     if (declaration == null || nodeState.variables.has(variableName)) continue;
-                    if ("BOOLEAN".equals(declaration.path("dataType").asText())) {
-                        booleanUnknowns.add(variableName);
-                    } else if (!isSystemObject(object)) {
+                    if (sampleDomains.containsKey(variableName) || unsupportedUnknowns.contains(variableName)) continue;
+                    if (object.contains(".")) {
                         unsupportedUnknowns.add(variableName);
+                        continue;
+                    }
+                    List<JsonNode> candidates = sampleDomain(node, variableName, declaration.path("dataType").asText(""));
+                    if (candidates.isEmpty()) {
+                        unsupportedUnknowns.add(variableName);
+                    } else {
+                        sampleDomains.put(variableName, candidates);
                     }
                 }
             }
@@ -163,36 +255,233 @@ public class WorkflowTriggerPathSimulator {
                     "触发条件依赖没有初值或模拟输入的变量: " + String.join(", ", unsupportedUnknowns),
                     "为变量设置初值，或为其输入配置可模拟的有限值域"));
         }
-        if (booleanUnknowns.size() > MAX_UNKNOWN_BOOLEAN_INPUTS_PER_EVENT) {
-            return ForkResult.failed(issue("SIM_TRIGGER_UNKNOWN", String.valueOf(event.nodeIdRef()),
-                    "单个事件依赖的未知布尔变量过多，无法完整枚举", "减少同时未知的布尔输入"));
+        if (sampleDomains.isEmpty()) return ForkResult.success(List.of(state));
+
+        long totalForks = 1;
+        for (List<JsonNode> domain : sampleDomains.values()) {
+            totalForks *= domain.size();
+            if (totalForks > MAX_UNKNOWN_FORKS_PER_EVENT) {
+                return ForkResult.failed(issue("SIM_TRIGGER_UNKNOWN", String.valueOf(event.nodeIdRef()),
+                        "单个事件依赖的未知变量组合过多，无法完整枚举", "减少同时未知的输入变量或收敛触发条件阈值"));
+            }
         }
-        if (booleanUnknowns.isEmpty()) return ForkResult.success(List.of(state));
 
         List<WorkflowPathState> forks = new ArrayList<>();
         forks.add(state);
-        for (String variable : booleanUnknowns) {
-            List<WorkflowPathState> next = new ArrayList<>(forks.size() * 2);
+        for (Map.Entry<String, List<JsonNode>> entry : sampleDomains.entrySet()) {
+            String variable = entry.getKey();
+            List<JsonNode> domain = entry.getValue();
+            List<WorkflowPathState> next = new ArrayList<>(forks.size() * domain.size());
             for (WorkflowPathState current : forks) {
-                WorkflowPathState trueState = new WorkflowPathState(current);
-                trueState.nodes.get(event.nodeIdRef()).variables.put(variable, true);
-                WorkflowPathState falseState = new WorkflowPathState(current);
-                falseState.nodes.get(event.nodeIdRef()).variables.put(variable, false);
-                next.add(trueState);
-                next.add(falseState);
+                for (JsonNode candidate : domain) {
+                    WorkflowPathState forked = new WorkflowPathState(current);
+                    forked.nodes.get(event.nodeIdRef()).variables.set(variable, candidate.deepCopy());
+                    next.add(forked);
+                }
             }
             forks = next;
         }
+        List<String> sampledVariables = List.copyOf(sampleDomains.keySet());
         for (WorkflowPathState fork : forks) {
             ObjectNode changed = JsonNodeSupport.objectNode();
             WorkflowPathState.NodeState forkNode = fork.nodes.get(event.nodeIdRef());
-            for (String variable : booleanUnknowns) {
+            for (String variable : sampledVariables) {
                 changed.set(variable, forkNode.variables.get(variable).deepCopy());
             }
             fork.pendingEvents.addLast(new WorkflowPathEvent(WorkflowPathEvent.Type.VARIABLES,
-                    event.nodeIdRef(), null, null, changed, null, null, List.copyOf(booleanUnknowns)));
+                    event.nodeIdRef(), null, null, changed, null, null, sampledVariables));
         }
         return ForkResult.success(forks);
+    }
+
+    private List<JsonNode> sampleDomain(JsonNode node, String variableName, String dataType) {
+        if ("BOOLEAN".equals(dataType)) {
+            return List.of(BooleanNode.TRUE, BooleanNode.FALSE);
+        }
+        List<JsonNode> variablePredicates = collectVariablePredicates(node, variableName);
+        if (variablePredicates.isEmpty()) {
+            return List.of();
+        }
+        if ("INTEGER".equals(dataType)) {
+            return sampleIntegerDomain(variableName, variablePredicates);
+        }
+        if ("DOUBLE".equals(dataType)) {
+            return sampleDoubleDomain(variableName, variablePredicates);
+        }
+        if ("STRING".equals(dataType)) {
+            return sampleStringDomain(variableName, variablePredicates);
+        }
+        return List.of();
+    }
+
+    private List<JsonNode> collectVariablePredicates(JsonNode node, String variableName) {
+        List<JsonNode> result = new ArrayList<>();
+        for (JsonNode interfaceNode : arrayItems(node.path("interfaces"))) {
+            for (JsonNode trigger : arrayItems(interfaceNode.path("bindingTriggers"))) {
+                for (JsonNode predicate : predicates(trigger.path("condition"))) {
+                    if (variableName.equals(predicate.path("object").asText("").trim())) {
+                        result.add(predicate);
+                    }
+                }
+            }
+        }
+        return result;
+    }
+
+    private List<JsonNode> sampleIntegerDomain(String variableName, List<JsonNode> variablePredicates) {
+        TreeSet<BigDecimal> thresholds = extractNumericThresholds(variablePredicates);
+        if (thresholds.isEmpty()) return List.of();
+        TreeSet<BigInteger> points = new TreeSet<>();
+        for (BigDecimal threshold : thresholds) {
+            BigInteger floor = threshold.setScale(0, RoundingMode.FLOOR).toBigInteger();
+            BigInteger ceil = threshold.setScale(0, RoundingMode.CEILING).toBigInteger();
+            points.add(floor.subtract(BigInteger.ONE));
+            points.add(floor);
+            points.add(ceil);
+            points.add(ceil.add(BigInteger.ONE));
+        }
+        BigInteger previous = null;
+        List<BigInteger> midpoints = new ArrayList<>();
+        for (BigInteger current : points) {
+            if (previous != null && current.subtract(previous).compareTo(BigInteger.ONE) > 0) {
+                midpoints.add(previous.add(current).divide(BigInteger.TWO));
+            }
+            previous = current;
+        }
+        points.addAll(midpoints);
+        List<JsonNode> candidates = new ArrayList<>(points.size());
+        for (BigInteger point : points) {
+            candidates.add(integerNode(point));
+        }
+        return deduplicateByPredicateSignature(variableName, variablePredicates, candidates);
+    }
+
+    private List<JsonNode> sampleDoubleDomain(String variableName, List<JsonNode> variablePredicates) {
+        TreeSet<BigDecimal> thresholds = extractNumericThresholds(variablePredicates);
+        if (thresholds.isEmpty()) return List.of();
+        List<BigDecimal> sorted = new ArrayList<>(thresholds);
+        List<BigDecimal> points = new ArrayList<>();
+        points.add(sorted.get(0).subtract(BigDecimal.ONE));
+        for (int i = 0; i < sorted.size(); i++) {
+            BigDecimal current = sorted.get(i);
+            points.add(current);
+            if (i + 1 < sorted.size()) {
+                points.add(current.add(sorted.get(i + 1)).divide(BigDecimal.valueOf(2)));
+            }
+        }
+        points.add(sorted.get(sorted.size() - 1).add(BigDecimal.ONE));
+        List<JsonNode> candidates = new ArrayList<>(points.size());
+        for (BigDecimal point : points) {
+            candidates.add(decimalNode(point));
+        }
+        return deduplicateByPredicateSignature(variableName, variablePredicates, candidates);
+    }
+
+    private TreeSet<BigDecimal> extractNumericThresholds(List<JsonNode> variablePredicates) {
+        TreeSet<BigDecimal> thresholds = new TreeSet<>();
+        for (JsonNode predicate : variablePredicates) {
+            String operator = predicate.path("operator").asText("").trim();
+            JsonNode threshold = predicate.get("threshold");
+            if (threshold == null || threshold.isNull()) return new TreeSet<>();
+            switch (operator) {
+                case ">", "<", ">=", "<=", "=", "!=" -> {
+                    if (!threshold.isNumber()) return new TreeSet<>();
+                    thresholds.add(threshold.decimalValue());
+                }
+                case "BETWEEN" -> {
+                    if (!threshold.isArray() || threshold.size() != 2
+                            || !threshold.get(0).isNumber() || !threshold.get(1).isNumber()) {
+                        return new TreeSet<>();
+                    }
+                    thresholds.add(threshold.get(0).decimalValue());
+                    thresholds.add(threshold.get(1).decimalValue());
+                }
+                case "IN" -> {
+                    if (!threshold.isArray() || threshold.isEmpty()) return new TreeSet<>();
+                    for (JsonNode item : threshold) {
+                        if (!item.isNumber()) return new TreeSet<>();
+                        thresholds.add(item.decimalValue());
+                    }
+                }
+                default -> {
+                    return new TreeSet<>();
+                }
+            }
+        }
+        return thresholds;
+    }
+
+    private List<JsonNode> sampleStringDomain(String variableName, List<JsonNode> variablePredicates) {
+        LinkedHashSet<String> literals = new LinkedHashSet<>();
+        for (JsonNode predicate : variablePredicates) {
+            String operator = predicate.path("operator").asText("").trim();
+            JsonNode threshold = predicate.get("threshold");
+            if (threshold == null || threshold.isNull()) return List.of();
+            switch (operator) {
+                case "=", "!=" -> {
+                    if (!threshold.isTextual()) return List.of();
+                    literals.add(threshold.asText());
+                }
+                case "IN" -> {
+                    if (!threshold.isArray() || threshold.isEmpty()) return List.of();
+                    for (JsonNode item : threshold) {
+                        if (!item.isTextual()) return List.of();
+                        literals.add(item.asText());
+                    }
+                }
+                default -> {
+                    return List.of();
+                }
+            }
+        }
+        if (literals.isEmpty()) return List.of();
+        List<JsonNode> candidates = new ArrayList<>(literals.size() + 1);
+        for (String literal : literals) {
+            candidates.add(TextNode.valueOf(literal));
+        }
+        candidates.add(TextNode.valueOf(freshOtherString(literals)));
+        return deduplicateByPredicateSignature(variableName, variablePredicates, candidates);
+    }
+
+    private String freshOtherString(Set<String> literals) {
+        String candidate = "__OTHER__";
+        int suffix = 1;
+        while (literals.contains(candidate)) {
+            candidate = "__OTHER_" + suffix++ + "__";
+        }
+        return candidate;
+    }
+
+    private List<JsonNode> deduplicateByPredicateSignature(String variableName, List<JsonNode> variablePredicates,
+                                                           List<JsonNode> candidates) {
+        Map<List<Boolean>, JsonNode> unique = new LinkedHashMap<>();
+        for (JsonNode candidate : candidates) {
+            ObjectNode probe = JsonNodeSupport.objectNode();
+            probe.set(variableName, candidate);
+            List<Boolean> signature = new ArrayList<>(variablePredicates.size());
+            for (JsonNode predicate : variablePredicates) {
+                signature.add(conditionEvaluator.evaluate(predicate, probe));
+            }
+            unique.putIfAbsent(signature, candidate);
+        }
+        return List.copyOf(unique.values());
+    }
+
+    private JsonNode integerNode(BigInteger value) {
+        if (value.compareTo(BigInteger.valueOf(Long.MIN_VALUE)) >= 0
+                && value.compareTo(BigInteger.valueOf(Long.MAX_VALUE)) <= 0) {
+            return JsonNodeSupport.MAPPER.getNodeFactory().numberNode(value.longValue());
+        }
+        return JsonNodeSupport.MAPPER.getNodeFactory().numberNode(value);
+    }
+
+    private JsonNode decimalNode(BigDecimal value) {
+        BigDecimal normalized = value.compareTo(BigDecimal.ZERO) == 0
+                ? BigDecimal.ZERO : value.stripTrailingZeros();
+        if (normalized.scale() < 0) {
+            normalized = normalized.setScale(0);
+        }
+        return JsonNodeSupport.MAPPER.getNodeFactory().numberNode(normalized);
     }
 
     private WorkflowIssue processEvent(WorkflowDefinitionCompiler.CompiledWorkflow workflow,
@@ -368,8 +657,28 @@ public class WorkflowTriggerPathSimulator {
             if ("WF_EXECUTE_START".equals(signalName)) {
                 enqueueCommandState(state, node.path("nodeIdRef").asLong(), "SENT");
                 enqueueCommandState(state, node.path("nodeIdRef").asLong(), "RUNNING");
-                String outcome = state.deviceOutcomes.getOrDefault(node.path("nodeIdRef").asLong(), "COMPLETED");
-                if (!Set.of("COMPLETED", "FAILED", "ABORTED").contains(outcome)) {
+                String outcome = state.deviceOutcomes.get(node.path("nodeIdRef").asLong());
+                if (outcome == null && WorkflowNodeType.DEV_NODE.name().equals(node.path("nodeType").asText())) {
+                    SimulationContext context = state.simulationContext;
+                    if (context == null || context.deviceProbe() == null) {
+                        return issue("SIM_TRIGGER_DEVICE_PROBE_REQUIRED", String.valueOf(node.path("nodeIdRef").asLong()),
+                                workflow.nodeName(node.path("nodeIdRef").asLong())
+                                        + " 需要临时设备状态机与 Adapter 探测，不能假定指令完成",
+                                "通过工作流模拟服务执行设备节点探测");
+                    }
+                    DeviceProbeResult probe = context.deviceProbe().probe(context.flowModelId(), workflow,
+                            context.interfaceConnections(), node.path("nodeIdRef").asLong(), node.deepCopy());
+                    if (probe == null || probe.issue() != null) {
+                        return probe == null ? issue("SIM_TRIGGER_DEVICE_PROBE_FAILED",
+                                String.valueOf(node.path("nodeIdRef").asLong()),
+                                "设备节点没有返回探测结果", "检查临时设备状态机与 Adapter 模拟器") : probe.issue();
+                    }
+                    outcome = probe.commandState();
+                }
+                if (outcome == null && !WorkflowNodeType.DEV_NODE.name().equals(node.path("nodeType").asText())) {
+                    outcome = "COMPLETED";
+                }
+                if (outcome == null || !Set.of("COMPLETED", "FAILED", "ABORTED").contains(outcome)) {
                     return issue("SIM_TRIGGER_UNKNOWN", String.valueOf(node.path("nodeIdRef").asLong()),
                             "设备模拟结果未知: " + outcome, "将设备模拟结果设为 COMPLETED、FAILED 或 ABORTED");
                 }
@@ -759,6 +1068,67 @@ public class WorkflowTriggerPathSimulator {
                     : expectedFailurePaths.stream().map(List::copyOf).toList();
             paths = paths == null ? List.of() : paths.stream().map(List::copyOf).toList();
             issues = issues == null ? List.of() : List.copyOf(issues);
+        }
+    }
+
+    public record SimulationContext(Long flowModelId, JsonNode interfaceConnections,
+                                    DeviceProbe deviceProbe, SubflowResolver subflowResolver,
+                                    Set<Long> subflowStack) {
+        public SimulationContext {
+            interfaceConnections = interfaceConnections == null ? null : interfaceConnections.deepCopy();
+            subflowStack = subflowStack == null ? Set.of() : Set.copyOf(subflowStack);
+        }
+
+        @Override
+        public JsonNode interfaceConnections() {
+            return interfaceConnections == null ? null : interfaceConnections.deepCopy();
+        }
+    }
+
+    @FunctionalInterface
+    public interface DeviceProbe {
+        DeviceProbeResult probe(Long flowModelId, WorkflowDefinitionCompiler.CompiledWorkflow workflow,
+                                JsonNode interfaceConnections, long nodeIdRef, JsonNode node);
+    }
+
+    public record DeviceProbeResult(String commandState, WorkflowIssue issue) {
+        public static DeviceProbeResult completed() { return new DeviceProbeResult("COMPLETED", null); }
+        public static DeviceProbeResult commandState(String state) { return new DeviceProbeResult(state, null); }
+        public static DeviceProbeResult failed(WorkflowIssue issue) { return new DeviceProbeResult(null, issue); }
+    }
+
+    @FunctionalInterface
+    public interface SubflowResolver {
+        SubflowDefinition resolve(long flowModelId);
+    }
+
+    public record SubflowDefinition(long flowModelId, WorkflowDefinitionCompiler.CompiledWorkflow workflow,
+                                   JsonNode interfaceConnections) {
+        public SubflowDefinition {
+            interfaceConnections = interfaceConnections == null ? null : interfaceConnections.deepCopy();
+        }
+
+        @Override
+        public JsonNode interfaceConnections() {
+            return interfaceConnections == null ? null : interfaceConnections.deepCopy();
+        }
+    }
+
+    private record SubflowExpansion(List<WorkflowPathState> states, List<List<String>> expectedFailurePaths,
+                                    List<WorkflowIssue> issues, WorkflowIssue issue) {
+        private SubflowExpansion {
+            states = states == null ? List.of() : List.copyOf(states);
+            expectedFailurePaths = expectedFailurePaths == null ? List.of()
+                    : expectedFailurePaths.stream().map(List::copyOf).toList();
+            issues = issues == null ? List.of() : List.copyOf(issues);
+        }
+
+        static SubflowExpansion success(List<WorkflowPathState> states) {
+            return new SubflowExpansion(states, List.of(), List.of(), null);
+        }
+
+        static SubflowExpansion failed(WorkflowIssue issue) {
+            return new SubflowExpansion(List.of(), List.of(), List.of(), issue);
         }
     }
 

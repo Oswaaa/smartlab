@@ -10,6 +10,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.util.DisconnectedClientHelper;
 
 /**
  * 把未进入控制器 catch 的异常打到日志，并把异常类型带回前端。
@@ -19,11 +20,16 @@ import org.springframework.web.server.ResponseStatusException;
 public class UnhandledApiExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(UnhandledApiExceptionHandler.class);
+    private static final DisconnectedClientHelper disconnectedClientHelper =
+            new DisconnectedClientHelper(UnhandledApiExceptionHandler.class.getName());
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Void>> handle(Exception exception, HttpServletRequest request) throws Exception {
         if (exception instanceof AccessDeniedException || exception instanceof ResponseStatusException) {
             throw exception;
+        }
+        if (disconnectedClientHelper.checkAndLogClientDisconnectedException(exception)) {
+            return null;
         }
         log.error("接口未捕获异常 {} {}", request.getMethod(), request.getRequestURI(), exception);
         String detail = exception.getMessage();

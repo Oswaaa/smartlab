@@ -175,12 +175,12 @@ public class StateMachineEngine implements StateMachineCommandPort {
                         IntrinsicConstraintPlan plan = requireRuntimePlan(instanceId);
                         DeviceInstances instance = plan.instance();
                         DeviceModels model = plan.model();
-                        DeviceTwinStates twinState = inMemoryTwinState(plan, null);
+                        DeviceTwinStates twinState = inMemoryTwinState(runtime, plan, null);
                         List<ObjectNode> emitted = new ArrayList<>();
-                        transitionNormalState(instance, model, twinState,
+                        transitionNormalState(runtime, instance, model, twinState,
                                 "", "", normal, "FAILED", emitted);
                         runtime.removeExecution(normal);
-                        resetTerminalCommandState(instance, model, twinState,
+                        resetTerminalCommandState(runtime, instance, model, twinState,
                                 "", "", emitted);
                     }
                 } else if (normal != null && normal.attachedAbortExecution() != null) {
@@ -193,11 +193,11 @@ public class StateMachineEngine implements StateMachineCommandPort {
                         IntrinsicConstraintPlan plan = requireRuntimePlan(instanceId);
                         DeviceInstances instance = plan.instance();
                         DeviceModels model = plan.model();
-                        DeviceTwinStates twinState = inMemoryTwinState(plan, null);
+                        DeviceTwinStates twinState = inMemoryTwinState(runtime, plan, null);
                         List<ObjectNode> emitted = new ArrayList<>();
-                        transitionNormalState(instance, model, twinState, "", "", normal, "FAILED", emitted);
+                        transitionNormalState(runtime, instance, model, twinState, "", "", normal, "FAILED", emitted);
                         runtime.removeExecution(normal);
-                        resetTerminalCommandState(instance, model, twinState, "", "", emitted);
+                        resetTerminalCommandState(runtime, instance, model, twinState, "", "", emitted);
                     }
                 }
             } catch (Exception e) {
@@ -449,7 +449,7 @@ public class StateMachineEngine implements StateMachineCommandPort {
         } else {
             DeviceTwinSnapshot attributeSnapshot = deviceTwinSnapshots == null
                     ? null : deviceTwinSnapshots.snapshot(instanceId);
-            twinState = inMemoryTwinState(new IntrinsicConstraintPlan(
+            twinState = inMemoryTwinState(runtime, new IntrinsicConstraintPlan(
                     instance, model, List.of(), Map.of()),
                     attributeSnapshot == null ? null : attributeSnapshot.attributes());
         }
@@ -479,7 +479,7 @@ public class StateMachineEngine implements StateMachineCommandPort {
         runtime.normalExecution(null);
         runtime.terminationExecution(null);
         List<ObjectNode> emitted = new ArrayList<>();
-        resetTerminalCommandState(instance, model, twinState, interfaceName, signalName, emitted);
+        resetTerminalCommandState(runtime, instance, model, twinState, interfaceName, signalName, emitted);
         log.info("设备指令周期已通过人工复位信号恢复: instanceId={}, signal={}", instance.getId(), signalName);
         return List.copyOf(emitted);
     }
@@ -573,11 +573,12 @@ public class StateMachineEngine implements StateMachineCommandPort {
                 && !affectedMessageIds.isEmpty()) {
             DeviceStateMachineRuntime.CommandExecution normal = runtime.normalExecution();
             if (normal != null && affectedMessageIds.contains(normal.messageId())) {
-                transitionNormalState(instance, model, twinState, interfaceName, signalName, normal, "ABORTING", emitted);
+                transitionNormalState(runtime, instance, model, twinState, interfaceName, signalName, normal, "ABORTING", emitted);
             }
         }
         if (publishesLifecycle) {
             deviceTwinStateService.patchRuntimeState(twinState, true, List.of());
+            runtime.currentCmdState("SENT");
         }
         executeExecutionActions(instance, model, twinState, interfaceName, signalName, context,
                 visibleLifecycleActions(findOnEntryActions(new StateMachineModels.Definition(model), "CMD", "SENT"), publishesLifecycle),
@@ -643,12 +644,15 @@ public class StateMachineEngine implements StateMachineCommandPort {
             twinState.setUpdateTime(OffsetDateTime.now());
         }
         deviceTwinStateService.patchRuntimeState(twinState, execution.publishesLifecycle(), changedOpRegions);
+        if (execution.publishesLifecycle()) {
+            runtime.currentCmdState(nextState);
+        }
         executeExecutionActions(instance, model, twinState, interfaceName, signalName, context,
                 visibleLifecycleActions(transitionActions, execution.publishesLifecycle()), emitted);
         if (!SystemExecutionContract.terminalCommandStateNames().contains(nextState)) return;
         if (execution.role() == DeviceStateMachineRuntime.ExecutionRole.NORMAL) {
             runtime.removeExecution(execution);
-            resetTerminalCommandState(instance, model, twinState, interfaceName, signalName, emitted);
+            resetTerminalCommandState(runtime, instance, model, twinState, interfaceName, signalName, emitted);
             return;
         }
         boolean completed = "COMPLETED".equals(nextState);
@@ -666,7 +670,7 @@ public class StateMachineEngine implements StateMachineCommandPort {
                     execution.affectedMessageIds(), emitted);
         }
         if (execution.publishesLifecycle()) {
-            resetTerminalCommandState(instance, model, twinState, interfaceName, signalName, emitted);
+            resetTerminalCommandState(runtime, instance, model, twinState, interfaceName, signalName, emitted);
         }
     }
 
@@ -676,9 +680,9 @@ public class StateMachineEngine implements StateMachineCommandPort {
         DeviceStateMachineRuntime.CommandExecution normal = runtime.normalExecution();
         if (normal == null || !affectedMessageIds.contains(normal.messageId())
                 || SystemExecutionContract.terminalCommandStateNames().contains(normal.state())) return;
-        transitionNormalState(instance, model, twinState, interfaceName, signalName, normal, "ABORTED", emitted);
+        transitionNormalState(runtime, instance, model, twinState, interfaceName, signalName, normal, "ABORTED", emitted);
         runtime.removeExecution(normal);
-        resetTerminalCommandState(instance, model, twinState, interfaceName, signalName, emitted);
+        resetTerminalCommandState(runtime, instance, model, twinState, interfaceName, signalName, emitted);
     }
 
     private void failAbortTargets(DeviceStateMachineRuntime runtime, DeviceInstances instance, DeviceModels model,
@@ -687,19 +691,20 @@ public class StateMachineEngine implements StateMachineCommandPort {
         DeviceStateMachineRuntime.CommandExecution normal = runtime.normalExecution();
         if (normal == null || !affectedMessageIds.contains(normal.messageId())
                 || SystemExecutionContract.terminalCommandStateNames().contains(normal.state())) return;
-        transitionNormalState(instance, model, twinState, interfaceName, signalName, normal, "FAILED", emitted);
+        transitionNormalState(runtime, instance, model, twinState, interfaceName, signalName, normal, "FAILED", emitted);
         runtime.removeExecution(normal);
-        resetTerminalCommandState(instance, model, twinState, interfaceName, signalName, emitted);
+        resetTerminalCommandState(runtime, instance, model, twinState, interfaceName, signalName, emitted);
     }
 
-    private void transitionNormalState(DeviceInstances instance, DeviceModels model, DeviceTwinStates twinState,
-                                       String interfaceName, String signalName,
+    private void transitionNormalState(DeviceStateMachineRuntime runtime, DeviceInstances instance, DeviceModels model,
+                                       DeviceTwinStates twinState, String interfaceName, String signalName,
                                        DeviceStateMachineRuntime.CommandExecution normal, String nextState,
                                        List<ObjectNode> emitted) {
         normal.state(nextState);
         twinState.setCurrentCmdState(nextState);
         twinState.setUpdateTime(OffsetDateTime.now());
         deviceTwinStateService.patchRuntimeState(twinState, true, List.of());
+        runtime.currentCmdState(nextState);
         executeExecutionActions(instance, model, twinState, interfaceName, signalName,
                 executionContext(normal, nextState),
                 findOnEntryActions(new StateMachineModels.Definition(model), "CMD", nextState), emitted);
@@ -742,10 +747,12 @@ public class StateMachineEngine implements StateMachineCommandPort {
         return Map.copyOf(interfaceSignalTable);
     }
 
-    private void resetTerminalCommandState(DeviceInstances instance, DeviceModels model, DeviceTwinStates twinState,
+    private void resetTerminalCommandState(DeviceStateMachineRuntime runtime, DeviceInstances instance,
+                                           DeviceModels model, DeviceTwinStates twinState,
                                            String interfaceName, String signalName, List<ObjectNode> emittedSignals) {
         String initialState = initialState(model.getCmdState(), "CMD");
         if (initialState.equals(twinState.getCurrentCmdState())) {
+            runtime.currentCmdState(initialState);
             return;
         }
         twinState.setCurrentCmdState(initialState);
@@ -754,6 +761,7 @@ public class StateMachineEngine implements StateMachineCommandPort {
         List<StateMachineModels.ActionDefinition> resetActions = findOnEntryActions(
                 new StateMachineModels.Definition(model), "CMD", initialState);
         deviceTwinStateService.patchRuntimeState(twinState, true, List.of());
+        runtime.currentCmdState(initialState);
         executeExecutionActions(instance, model, twinState, interfaceName, signalName, resetContext,
                 resetActions, emittedSignals);
     }
@@ -1143,9 +1151,14 @@ public class StateMachineEngine implements StateMachineCommandPort {
     }
 
     private DeviceTwinStates inMemoryTwinState(IntrinsicConstraintPlan plan, JsonNode currentAttributes) {
+        return inMemoryTwinState(deviceRuntimes.get(plan.deviceInstanceId()), plan, currentAttributes);
+    }
+
+    private DeviceTwinStates inMemoryTwinState(DeviceStateMachineRuntime runtime, IntrinsicConstraintPlan plan,
+                                               JsonNode currentAttributes) {
         DeviceTwinStates state = new DeviceTwinStates();
         state.setInstanceId(plan.deviceInstanceId());
-        state.setCurrentCmdState(inMemoryCommandState(plan));
+        state.setCurrentCmdState(inMemoryCommandState(runtime, plan));
         ObjectNode operationState = (ObjectNode) initialOperationState(plan.model().getOpState());
         JsonNode regions = plan.model().getOpState() == null
                 ? null : plan.model().getOpState().path("regions");
@@ -1170,6 +1183,14 @@ public class StateMachineEngine implements StateMachineCommandPort {
         return state;
     }
 
+    private String inMemoryCommandState(DeviceStateMachineRuntime runtime, IntrinsicConstraintPlan plan) {
+        String authoritative = runtime == null ? null : runtime.currentCmdState();
+        if (authoritative != null && !authoritative.isBlank()) {
+            return authoritative;
+        }
+        return inMemoryCommandState(plan);
+    }
+
     private String inMemoryCommandState(IntrinsicConstraintPlan plan) {
         ObservationSnapshot observed = readStateObservation(
                 ObservableObjectType.DEVICE_COMMAND_LIFECYCLE, plan.deviceInstanceId(), null);
@@ -1179,6 +1200,10 @@ public class StateMachineEngine implements StateMachineCommandPort {
     }
 
     private String observedCommandState(Long instanceId) {
+        DeviceStateMachineRuntime runtime = deviceRuntimes.get(instanceId);
+        if (runtime != null && runtime.currentCmdState() != null && !runtime.currentCmdState().isBlank()) {
+            return runtime.currentCmdState();
+        }
         ObservationSnapshot observed = readStateObservation(
                 ObservableObjectType.DEVICE_COMMAND_LIFECYCLE, instanceId, null);
         JsonNode value = observed == null ? null : observed.value();

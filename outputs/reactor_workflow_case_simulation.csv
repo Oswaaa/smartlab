@@ -1,0 +1,6 @@
+step,device,command,target,requested_duration_sec,fixture_elapsed_to_target_sec,final_pressure_mpa,final_temperature_c,result
+1,reactor,pressurize,3 MPa,10,9.2,3,25,target reached
+2,reactor,heat,200 C,20,24.2,3,200,target reached
+3,reactor,pressurize,5 MPa,30,7.4,5,200,target reached
+4,reactor,pressurize (else branch),3 MPa,10,7.4,3,200,target reached
+branch,reactor,pressure < 3 MPa?,false,,0,5,200,else branch selected

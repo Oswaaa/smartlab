@@ -166,6 +166,59 @@ class StateMachineEngineTest {
     }
 
     @Test
+    void acceptsConsecutiveCommandImmediatelyAfterResetEvenWhenObservationRegistryLags() {
+        DeviceModelService models = mock(DeviceModelService.class);
+        DeviceTwinStateService twins = mock(DeviceTwinStateService.class);
+        DeviceInstancesMapper instances = mock(DeviceInstancesMapper.class);
+        ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
+        DeviceTwinSnapshotRegistry deviceSnapshots = mock(DeviceTwinSnapshotRegistry.class);
+        StateMachineObservationRegistry stateSnapshots = mock(StateMachineObservationRegistry.class);
+        IntrinsicConstraintPlanRegistry plans = mock(IntrinsicConstraintPlanRegistry.class);
+        DeviceInstances instance = new DeviceInstances();
+        instance.setId(7L);
+        instance.setDeviceModelId(9L);
+        DeviceModels model = model();
+        model.setId(9L);
+        var plan = new IntrinsicConstraintPlanRegistry.IntrinsicConstraintPlan(
+                instance, model, List.of(), Map.of());
+        when(plans.require(7L)).thenReturn(plan);
+        java.util.concurrent.atomic.AtomicReference<String> laggingObservedCmd =
+                new java.util.concurrent.atomic.AtomicReference<>("IDLE");
+        when(stateSnapshots.read(any(ObservableKey.class))).thenAnswer(invocation -> {
+            ObservableKey key = invocation.getArgument(0);
+            var value = key.regionName() == null
+                    ? JsonNodeSupport.MAPPER.getNodeFactory().textNode(laggingObservedCmd.get())
+                    : JsonNodeSupport.arrayNode().add("IDLE");
+            return new ObservationSnapshot(key, value, Instant.now(), Instant.now(), 1,
+                    ObservationStatus.VALID, SnapshotOrigin.LIVE);
+        });
+        ProtocolDictionaryService protocol = new ProtocolDictionaryService();
+        StateMachineActionRegistry registry = new StateMachineActionRegistry(
+                List.of(new SendStateMachineActionExecutor(publisher, protocol)));
+        StateMachineInterfaceOutputDispatcher dispatcher = new StateMachineInterfaceOutputDispatcher();
+        try {
+            StateMachineEngine engine = new StateMachineEngine(models, twins, instances, registry, publisher,
+                    protocol, null, deviceSnapshots, dispatcher, plans, stateSnapshots);
+
+            List<ObjectNode> firstStart = engine.dispatchInputSignal(7L, "Interface_workflow_in",
+                    "WF_EXECUTE_START", Map.of("capabilityName", "heat", "parameters", Map.of(), "messageId", "msg-1"));
+            assertFalse(firstStart.isEmpty());
+            engine.dispatchAdapterEvent(7L, "HEAT_STARTED", JsonNodeSupport.objectNode().put("messageId", "msg-1"));
+            engine.dispatchAdapterEvent(7L, "HEAT_DONE", JsonNodeSupport.objectNode().put("messageId", "msg-1"));
+
+            // Simulate async state-output queue still lagging at COMPLETED while DB/runtime already reset to IDLE.
+            laggingObservedCmd.set("COMPLETED");
+
+            List<ObjectNode> secondStart = engine.dispatchInputSignal(7L, "Interface_workflow_in",
+                    "WF_EXECUTE_START", Map.of("capabilityName", "heat", "parameters", Map.of(), "messageId", "msg-2"));
+            assertFalse(secondStart.isEmpty(), "second command should be accepted after reset even if async observation lags");
+            assertEquals("SENT", stateName(signal(secondStart, "CMD_STATE")));
+        } finally {
+            dispatcher.stop();
+        }
+    }
+
+    @Test
     void attachedAbortUsesDistinctMessageAndDefaultsNormalToAbortedOnCompletion() {
         Fixture fixture = fixture();
         startAndRun(fixture, "A-1");

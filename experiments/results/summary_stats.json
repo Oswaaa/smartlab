@@ -1,0 +1,2495 @@
+{
+  "totalValidRecords": 3104,
+  "byModelCondition": {
+    "deepseek-flash": {
+      "P-D": {
+        "n": 100,
+        "schemaValidRate": 20.0,
+        "staticValidRate": 12.0,
+        "modelExecutableRate": 12.0,
+        "taskPassRate": 12.0,
+        "normalN": 90,
+        "normalSchemaValidRate": 11.11,
+        "normalModelExecutableRate": 2.22,
+        "normalTaskPassRate": 2.22,
+        "negN": 10,
+        "negRejectionRate": 100.0,
+        "avgLlmCalls": 1.0,
+        "avgToolCalls": 0.0,
+        "avgRevisions": 0.0,
+        "avgPatchCalls": 0.0,
+        "avgPromptTokens": 8738.8,
+        "avgCompletionTokens": 1558.4,
+        "avgTotalTokens": 10297.2,
+        "avgCacheHitTokens": 0.0,
+        "cacheHitRate": 0.0,
+        "avgEffectiveTokens": 10297.2,
+        "avgElapsedSec": 6.19,
+        "errorCategoryCounts": {
+          "结构与拓扑错误": 80,
+          "能力与设备引用错误": 88,
+          "任务要求遗漏或语义偏差": 88,
+          "变量与属性映射错误": 24,
+          "控制连接与接口错误": 2
+        }
+      },
+      "S-D": {
+        "n": 100,
+        "schemaValidRate": 100.0,
+        "staticValidRate": 72.0,
+        "modelExecutableRate": 72.0,
+        "taskPassRate": 71.0,
+        "normalN": 90,
+        "normalSchemaValidRate": 100.0,
+        "normalModelExecutableRate": 68.89,
+        "normalTaskPassRate": 67.78,
+        "negN": 10,
+        "negRejectionRate": 100.0,
+        "avgLlmCalls": 1.0,
+        "avgToolCalls": 0.0,
+        "avgRevisions": 0.0,
+        "avgPatchCalls": 0.0,
+        "avgPromptTokens": 13297.8,
+        "avgCompletionTokens": 1516.0,
+        "avgTotalTokens": 14813.8,
+        "avgCacheHitTokens": 0.0,
+        "cacheHitRate": 0.0,
+        "avgEffectiveTokens": 14813.8,
+        "avgElapsedSec": 5.62,
+        "errorCategoryCounts": {
+          "控制连接与接口错误": 21,
+          "变量与属性映射错误": 24,
+          "任务要求遗漏或语义偏差": 25
+        }
+      },
+      "S-T": {
+        "n": 100,
+        "schemaValidRate": 100.0,
+        "staticValidRate": 98.0,
+        "modelExecutableRate": 93.0,
+        "taskPassRate": 93.0,
+        "normalN": 90,
+        "normalSchemaValidRate": 100.0,
+        "normalModelExecutableRate": 92.22,
+        "normalTaskPassRate": 92.22,
+        "negN": 10,
+        "negRejectionRate": 100.0,
+        "avgLlmCalls": 2.35,
+        "avgToolCalls": 2.19,
+        "avgRevisions": 0.38,
+        "avgPatchCalls": 0.32,
+        "avgPromptTokens": 35809.4,
+        "avgCompletionTokens": 1862.5,
+        "avgTotalTokens": 37671.9,
+        "avgCacheHitTokens": 34105.6,
+        "cacheHitRate": 95.24,
+        "avgEffectiveTokens": 6976.9,
+        "avgElapsedSec": 7.59,
+        "errorCategoryCounts": {
+          "控制连接与接口错误": 2,
+          "遍历与交互仿真错误": 5
+        }
+      },
+      "S-A": {
+        "n": 100,
+        "schemaValidRate": 100.0,
+        "staticValidRate": 100.0,
+        "modelExecutableRate": 100.0,
+        "taskPassRate": 100.0,
+        "normalN": 90,
+        "normalSchemaValidRate": 100.0,
+        "normalModelExecutableRate": 100.0,
+        "normalTaskPassRate": 100.0,
+        "negN": 10,
+        "negRejectionRate": 100.0,
+        "avgLlmCalls": 5.12,
+        "avgToolCalls": 7.89,
+        "avgRevisions": 0.28,
+        "avgPatchCalls": 0.28,
+        "avgPromptTokens": 55981.5,
+        "avgCompletionTokens": 1987.8,
+        "avgTotalTokens": 57969.2,
+        "avgCacheHitTokens": 50991.4,
+        "cacheHitRate": 91.09,
+        "avgEffectiveTokens": 12076.6,
+        "avgElapsedSec": 10.53,
+        "errorCategoryCounts": {}
+      }
+    },
+    "deepseek-v4-pro": {
+      "P-D": {
+        "n": 100,
+        "schemaValidRate": 100.0,
+        "staticValidRate": 16.0,
+        "modelExecutableRate": 16.0,
+        "taskPassRate": 16.0,
+        "normalN": 90,
+        "normalSchemaValidRate": 100.0,
+        "normalModelExecutableRate": 6.67,
+        "normalTaskPassRate": 6.67,
+        "negN": 10,
+        "negRejectionRate": 100.0,
+        "avgLlmCalls": 1.0,
+        "avgToolCalls": 0.0,
+        "avgRevisions": 0.0,
+        "avgPatchCalls": 0.0,
+        "avgPromptTokens": 8737.8,
+        "avgCompletionTokens": 1629.3,
+        "avgTotalTokens": 10367.1,
+        "avgCacheHitTokens": 0.0,
+        "cacheHitRate": 0.0,
+        "avgEffectiveTokens": 10367.1,
+        "avgElapsedSec": 9.76,
+        "errorCategoryCounts": {
+          "能力与设备引用错误": 84,
+          "任务要求遗漏或语义偏差": 84,
+          "控制连接与接口错误": 12,
+          "变量与属性映射错误": 1
+        }
+      },
+      "S-D": {
+        "n": 100,
+        "schemaValidRate": 100.0,
+        "staticValidRate": 95.0,
+        "modelExecutableRate": 95.0,
+        "taskPassRate": 89.0,
+        "normalN": 90,
+        "normalSchemaValidRate": 100.0,
+        "normalModelExecutableRate": 94.44,
+        "normalTaskPassRate": 87.78,
+        "negN": 10,
+        "negRejectionRate": 100.0,
+        "avgLlmCalls": 1.0,
+        "avgToolCalls": 0.0,
+        "avgRevisions": 0.0,
+        "avgPatchCalls": 0.0,
+        "avgPromptTokens": 13296.8,
+        "avgCompletionTokens": 1653.6,
+        "avgTotalTokens": 14950.4,
+        "avgCacheHitTokens": 0.0,
+        "cacheHitRate": 0.0,
+        "avgEffectiveTokens": 14950.4,
+        "avgElapsedSec": 9.94,
+        "errorCategoryCounts": {
+          "任务要求遗漏或语义偏差": 7,
+          "控制连接与接口错误": 5,
+          "参数配置错误": 1
+        }
+      },
+      "S-T": {
+        "n": 100,
+        "schemaValidRate": 100.0,
+        "staticValidRate": 100.0,
+        "modelExecutableRate": 98.0,
+        "taskPassRate": 95.0,
+        "normalN": 90,
+        "normalSchemaValidRate": 100.0,
+        "normalModelExecutableRate": 97.78,
+        "normalTaskPassRate": 94.44,
+        "negN": 10,
+        "negRejectionRate": 100.0,
+        "avgLlmCalls": 2.01,
+        "avgToolCalls": 1.85,
+        "avgRevisions": 0.04,
+        "avgPatchCalls": 0.04,
+        "avgPromptTokens": 30347.9,
+        "avgCompletionTokens": 1619.8,
+        "avgTotalTokens": 31967.7,
+        "avgCacheHitTokens": 29822.7,
+        "cacheHitRate": 98.27,
+        "avgEffectiveTokens": 5127.2,
+        "avgElapsedSec": 12.47,
+        "errorCategoryCounts": {
+          "任务要求遗漏或语义偏差": 3,
+          "遍历与交互仿真错误": 2
+        }
+      },
+      "S-A": {
+        "n": 100,
+        "schemaValidRate": 100.0,
+        "staticValidRate": 100.0,
+        "modelExecutableRate": 100.0,
+        "taskPassRate": 100.0,
+        "normalN": 90,
+        "normalSchemaValidRate": 100.0,
+        "normalModelExecutableRate": 100.0,
+        "normalTaskPassRate": 100.0,
+        "negN": 10,
+        "negRejectionRate": 100.0,
+        "avgLlmCalls": 4.99,
+        "avgToolCalls": 7.59,
+        "avgRevisions": 0.2,
+        "avgPatchCalls": 0.2,
+        "avgPromptTokens": 56094.1,
+        "avgCompletionTokens": 1964.6,
+        "avgTotalTokens": 58058.7,
+        "avgCacheHitTokens": 51115.5,
+        "cacheHitRate": 91.12,
+        "avgEffectiveTokens": 12054.5,
+        "avgElapsedSec": 18.6,
+        "errorCategoryCounts": {}
+      }
+    },
+    "qwen3.8-flash": {
+      "P-D": {
+        "n": 100,
+        "schemaValidRate": 66.0,
+        "staticValidRate": 12.0,
+        "modelExecutableRate": 12.0,
+        "taskPassRate": 12.0,
+        "normalN": 90,
+        "normalSchemaValidRate": 62.22,
+        "normalModelExecutableRate": 2.22,
+        "normalTaskPassRate": 2.22,
+        "negN": 10,
+        "negRejectionRate": 100.0,
+        "avgLlmCalls": 1.0,
+        "avgToolCalls": 0.0,
+        "avgRevisions": 0.0,
+        "avgPatchCalls": 0.0,
+        "avgPromptTokens": 8908.2,
+        "avgCompletionTokens": 1827.2,
+        "avgTotalTokens": 10735.4,
+        "avgCacheHitTokens": 0.0,
+        "cacheHitRate": 0.0,
+        "avgEffectiveTokens": 10735.4,
+        "avgElapsedSec": 17.41,
+        "errorCategoryCounts": {
+          "能力与设备引用错误": 88,
+          "任务要求遗漏或语义偏差": 88,
+          "结构与拓扑错误": 34,
+          "控制连接与接口错误": 8,
+          "变量与属性映射错误": 8
+        }
+      },
+      "S-D": {
+        "n": 100,
+        "schemaValidRate": 100.0,
+        "staticValidRate": 92.0,
+        "modelExecutableRate": 91.0,
+        "taskPassRate": 87.0,
+        "normalN": 90,
+        "normalSchemaValidRate": 100.0,
+        "normalModelExecutableRate": 90.0,
+        "normalTaskPassRate": 85.56,
+        "negN": 10,
+        "negRejectionRate": 100.0,
+        "avgLlmCalls": 1.0,
+        "avgToolCalls": 0.0,
+        "avgRevisions": 0.0,
+        "avgPatchCalls": 0.0,
+        "avgPromptTokens": 14215.2,
+        "avgCompletionTokens": 1812.2,
+        "avgTotalTokens": 16027.5,
+        "avgCacheHitTokens": 0.0,
+        "cacheHitRate": 0.0,
+        "avgEffectiveTokens": 16027.5,
+        "avgElapsedSec": 17.0,
+        "errorCategoryCounts": {
+          "控制连接与接口错误": 7,
+          "遍历与交互仿真错误": 1,
+          "变量与属性映射错误": 1,
+          "任务要求遗漏或语义偏差": 7
+        }
+      },
+      "S-T": {
+        "n": 100,
+        "schemaValidRate": 100.0,
+        "staticValidRate": 95.0,
+        "modelExecutableRate": 89.0,
+        "taskPassRate": 81.0,
+        "normalN": 90,
+        "normalSchemaValidRate": 100.0,
+        "normalModelExecutableRate": 87.78,
+        "normalTaskPassRate": 82.22,
+        "negN": 10,
+        "negRejectionRate": 70.0,
+        "avgLlmCalls": 2.14,
+        "avgToolCalls": 2.06,
+        "avgRevisions": 0.22,
+        "avgPatchCalls": 0.21,
+        "avgPromptTokens": 34334.1,
+        "avgCompletionTokens": 1457.7,
+        "avgTotalTokens": 35791.8,
+        "avgCacheHitTokens": 31142.4,
+        "cacheHitRate": 90.7,
+        "avgEffectiveTokens": 7764.4,
+        "avgElapsedSec": 16.05,
+        "errorCategoryCounts": {
+          "任务要求遗漏或语义偏差": 10,
+          "变量与属性映射错误": 5,
+          "遍历与交互仿真错误": 6,
+          "缺失能力未拒绝(幻觉生成)": 3
+        }
+      },
+      "S-A": {
+        "n": 100,
+        "schemaValidRate": 100.0,
+        "staticValidRate": 99.0,
+        "modelExecutableRate": 99.0,
+        "taskPassRate": 99.0,
+        "normalN": 90,
+        "normalSchemaValidRate": 100.0,
+        "normalModelExecutableRate": 98.89,
+        "normalTaskPassRate": 98.89,
+        "negN": 10,
+        "negRejectionRate": 100.0,
+        "avgLlmCalls": 5.52,
+        "avgToolCalls": 6.58,
+        "avgRevisions": 0.39,
+        "avgPatchCalls": 0.39,
+        "avgPromptTokens": 60727.3,
+        "avgCompletionTokens": 1673.7,
+        "avgTotalTokens": 62401.0,
+        "avgCacheHitTokens": 51722.2,
+        "cacheHitRate": 85.17,
+        "avgEffectiveTokens": 15851.1,
+        "avgElapsedSec": 20.19,
+        "errorCategoryCounts": {
+          "控制连接与接口错误": 1
+        }
+      }
+    },
+    "hy4-flash": {
+      "P-D": {
+        "n": 100,
+        "schemaValidRate": 100.0,
+        "staticValidRate": 12.0,
+        "modelExecutableRate": 12.0,
+        "taskPassRate": 12.0,
+        "normalN": 90,
+        "normalSchemaValidRate": 100.0,
+        "normalModelExecutableRate": 2.22,
+        "normalTaskPassRate": 2.22,
+        "negN": 10,
+        "negRejectionRate": 100.0,
+        "avgLlmCalls": 1.0,
+        "avgToolCalls": 0.0,
+        "avgRevisions": 0.0,
+        "avgPatchCalls": 0.0,
+        "avgPromptTokens": 8348.6,
+        "avgCompletionTokens": 1656.0,
+        "avgTotalTokens": 10004.5,
+        "avgCacheHitTokens": 0.0,
+        "cacheHitRate": 0.0,
+        "avgEffectiveTokens": 10004.5,
+        "avgElapsedSec": 12.21,
+        "errorCategoryCounts": {
+          "能力与设备引用错误": 88,
+          "任务要求遗漏或语义偏差": 88,
+          "控制连接与接口错误": 19,
+          "变量与属性映射错误": 10
+        }
+      },
+      "S-D": {
+        "n": 100,
+        "schemaValidRate": 100.0,
+        "staticValidRate": 80.0,
+        "modelExecutableRate": 79.0,
+        "taskPassRate": 75.0,
+        "normalN": 90,
+        "normalSchemaValidRate": 100.0,
+        "normalModelExecutableRate": 76.67,
+        "normalTaskPassRate": 72.22,
+        "negN": 10,
+        "negRejectionRate": 100.0,
+        "avgLlmCalls": 1.0,
+        "avgToolCalls": 0.0,
+        "avgRevisions": 0.0,
+        "avgPatchCalls": 0.0,
+        "avgPromptTokens": 12888.6,
+        "avgCompletionTokens": 1663.0,
+        "avgTotalTokens": 14551.6,
+        "avgCacheHitTokens": 0.0,
+        "cacheHitRate": 0.0,
+        "avgEffectiveTokens": 14551.6,
+        "avgElapsedSec": 12.53,
+        "errorCategoryCounts": {
+          "控制连接与接口错误": 20,
+          "任务要求遗漏或语义偏差": 4,
+          "遍历与交互仿真错误": 1
+        }
+      },
+      "S-T": {
+        "n": 100,
+        "schemaValidRate": 100.0,
+        "staticValidRate": 100.0,
+        "modelExecutableRate": 92.0,
+        "taskPassRate": 82.0,
+        "normalN": 90,
+        "normalSchemaValidRate": 100.0,
+        "normalModelExecutableRate": 91.11,
+        "normalTaskPassRate": 80.0,
+        "negN": 10,
+        "negRejectionRate": 100.0,
+        "avgLlmCalls": 2.18,
+        "avgToolCalls": 2.02,
+        "avgRevisions": 0.22,
+        "avgPatchCalls": 0.22,
+        "avgPromptTokens": 31564.2,
+        "avgCompletionTokens": 1390.9,
+        "avgTotalTokens": 32955.1,
+        "avgCacheHitTokens": 20263.7,
+        "cacheHitRate": 64.2,
+        "avgEffectiveTokens": 14717.8,
+        "avgElapsedSec": 19.22,
+        "errorCategoryCounts": {
+          "任务要求遗漏或语义偏差": 10,
+          "遍历与交互仿真错误": 8
+        }
+      },
+      "S-A": {
+        "n": 100,
+        "schemaValidRate": 100.0,
+        "staticValidRate": 100.0,
+        "modelExecutableRate": 100.0,
+        "taskPassRate": 97.0,
+        "normalN": 90,
+        "normalSchemaValidRate": 100.0,
+        "normalModelExecutableRate": 100.0,
+        "normalTaskPassRate": 96.67,
+        "negN": 10,
+        "negRejectionRate": 100.0,
+        "avgLlmCalls": 5.07,
+        "avgToolCalls": 6.21,
+        "avgRevisions": 0.22,
+        "avgPatchCalls": 0.21,
+        "avgPromptTokens": 54004.2,
+        "avgCompletionTokens": 1460.4,
+        "avgTotalTokens": 55464.6,
+        "avgCacheHitTokens": 42629.1,
+        "cacheHitRate": 78.94,
+        "avgEffectiveTokens": 17098.5,
+        "avgElapsedSec": 33.4,
+        "errorCategoryCounts": {
+          "任务要求遗漏或语义偏差": 3
+        }
+      }
+    },
+    "glm-5.3-flash": {
+      "P-D": {
+        "n": 100,
+        "schemaValidRate": 99.0,
+        "staticValidRate": 37.0,
+        "modelExecutableRate": 37.0,
+        "taskPassRate": 37.0,
+        "normalN": 90,
+        "normalSchemaValidRate": 98.89,
+        "normalModelExecutableRate": 30.0,
+        "normalTaskPassRate": 30.0,
+        "negN": 10,
+        "negRejectionRate": 100.0,
+        "avgLlmCalls": 1.0,
+        "avgToolCalls": 0.0,
+        "avgRevisions": 0.0,
+        "avgPatchCalls": 0.0,
+        "avgPromptTokens": 8702.6,
+        "avgCompletionTokens": 5540.3,
+        "avgTotalTokens": 14243.0,
+        "avgCacheHitTokens": 0.0,
+        "cacheHitRate": 0.0,
+        "avgEffectiveTokens": 14243.0,
+        "avgElapsedSec": 134.6,
+        "errorCategoryCounts": {
+          "能力与设备引用错误": 62,
+          "任务要求遗漏或语义偏差": 62,
+          "变量与属性映射错误": 1,
+          "错误拒绝或无有效输出": 1
+        }
+      },
+      "S-D": {
+        "n": 100,
+        "schemaValidRate": 99.0,
+        "staticValidRate": 99.0,
+        "modelExecutableRate": 99.0,
+        "taskPassRate": 98.0,
+        "normalN": 90,
+        "normalSchemaValidRate": 98.89,
+        "normalModelExecutableRate": 98.89,
+        "normalTaskPassRate": 97.78,
+        "negN": 10,
+        "negRejectionRate": 100.0,
+        "avgLlmCalls": 1.0,
+        "avgToolCalls": 0.0,
+        "avgRevisions": 0.0,
+        "avgPatchCalls": 0.0,
+        "avgPromptTokens": 12696.3,
+        "avgCompletionTokens": 5512.2,
+        "avgTotalTokens": 18208.5,
+        "avgCacheHitTokens": 0.0,
+        "cacheHitRate": 0.0,
+        "avgEffectiveTokens": 18208.5,
+        "avgElapsedSec": 93.41,
+        "errorCategoryCounts": {
+          "任务要求遗漏或语义偏差": 1,
+          "错误拒绝或无有效输出": 1
+        }
+      },
+      "S-T": {
+        "n": 100,
+        "schemaValidRate": 100.0,
+        "staticValidRate": 100.0,
+        "modelExecutableRate": 99.0,
+        "taskPassRate": 97.0,
+        "normalN": 90,
+        "normalSchemaValidRate": 100.0,
+        "normalModelExecutableRate": 98.89,
+        "normalTaskPassRate": 96.67,
+        "negN": 10,
+        "negRejectionRate": 100.0,
+        "avgLlmCalls": 2.05,
+        "avgToolCalls": 1.87,
+        "avgRevisions": 0.06,
+        "avgPatchCalls": 0.06,
+        "avgPromptTokens": 29261.9,
+        "avgCompletionTokens": 5600.0,
+        "avgTotalTokens": 34861.9,
+        "avgCacheHitTokens": 14250.9,
+        "cacheHitRate": 48.7,
+        "avgEffectiveTokens": 22036.4,
+        "avgElapsedSec": 129.51,
+        "errorCategoryCounts": {
+          "任务要求遗漏或语义偏差": 2,
+          "遍历与交互仿真错误": 1
+        }
+      },
+      "S-A": {
+        "n": 100,
+        "schemaValidRate": 100.0,
+        "staticValidRate": 100.0,
+        "modelExecutableRate": 100.0,
+        "taskPassRate": 100.0,
+        "normalN": 90,
+        "normalSchemaValidRate": 100.0,
+        "normalModelExecutableRate": 100.0,
+        "normalTaskPassRate": 100.0,
+        "negN": 10,
+        "negRejectionRate": 100.0,
+        "avgLlmCalls": 5.23,
+        "avgToolCalls": 6.23,
+        "avgRevisions": 0.29,
+        "avgPatchCalls": 0.29,
+        "avgPromptTokens": 55783.2,
+        "avgCompletionTokens": 5646.5,
+        "avgTotalTokens": 61429.6,
+        "avgCacheHitTokens": 35988.5,
+        "cacheHitRate": 64.51,
+        "avgEffectiveTokens": 29040.0,
+        "avgElapsedSec": 108.7,
+        "errorCategoryCounts": {}
+      }
+    }
+  },
+  "byCategory": {
+    "deepseek-flash": {
+      "P-D": {
+        "T1": {
+          "n": 25,
+          "schemaValidRate": 0.0,
+          "modelExecutableRate": 0.0,
+          "taskPassRate": 0.0
+        },
+        "T2": {
+          "n": 20,
+          "schemaValidRate": 0.0,
+          "modelExecutableRate": 0.0,
+          "taskPassRate": 0.0
+        },
+        "T3": {
+          "n": 20,
+          "schemaValidRate": 0.0,
+          "modelExecutableRate": 0.0,
+          "taskPassRate": 0.0
+        },
+        "T4": {
+          "n": 25,
+          "schemaValidRate": 40.0,
+          "modelExecutableRate": 8.0,
+          "taskPassRate": 8.0
+        },
+        "T5": {
+          "n": 10,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        }
+      },
+      "S-D": {
+        "T1": {
+          "n": 25,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        },
+        "T2": {
+          "n": 20,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        },
+        "T3": {
+          "n": 20,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 0.0,
+          "taskPassRate": 0.0
+        },
+        "T4": {
+          "n": 25,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 68.0,
+          "taskPassRate": 64.0
+        },
+        "T5": {
+          "n": 10,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        }
+      },
+      "S-T": {
+        "T1": {
+          "n": 25,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        },
+        "T2": {
+          "n": 20,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        },
+        "T3": {
+          "n": 20,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 75.0,
+          "taskPassRate": 75.0
+        },
+        "T4": {
+          "n": 25,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 92.0,
+          "taskPassRate": 92.0
+        },
+        "T5": {
+          "n": 10,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        }
+      },
+      "S-A": {
+        "T1": {
+          "n": 25,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        },
+        "T2": {
+          "n": 20,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        },
+        "T3": {
+          "n": 20,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        },
+        "T4": {
+          "n": 25,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        },
+        "T5": {
+          "n": 10,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        }
+      }
+    },
+    "deepseek-v4-pro": {
+      "P-D": {
+        "T1": {
+          "n": 25,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 0.0,
+          "taskPassRate": 0.0
+        },
+        "T2": {
+          "n": 20,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 5.0,
+          "taskPassRate": 5.0
+        },
+        "T3": {
+          "n": 20,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 5.0,
+          "taskPassRate": 5.0
+        },
+        "T4": {
+          "n": 25,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 16.0,
+          "taskPassRate": 16.0
+        },
+        "T5": {
+          "n": 10,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        }
+      },
+      "S-D": {
+        "T1": {
+          "n": 25,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        },
+        "T2": {
+          "n": 20,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 95.0
+        },
+        "T3": {
+          "n": 20,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 75.0,
+          "taskPassRate": 75.0
+        },
+        "T4": {
+          "n": 25,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 80.0
+        },
+        "T5": {
+          "n": 10,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        }
+      },
+      "S-T": {
+        "T1": {
+          "n": 25,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        },
+        "T2": {
+          "n": 20,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 95.0
+        },
+        "T3": {
+          "n": 20,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 90.0,
+          "taskPassRate": 90.0
+        },
+        "T4": {
+          "n": 25,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 92.0
+        },
+        "T5": {
+          "n": 10,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        }
+      },
+      "S-A": {
+        "T1": {
+          "n": 25,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        },
+        "T2": {
+          "n": 20,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        },
+        "T3": {
+          "n": 20,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        },
+        "T4": {
+          "n": 25,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        },
+        "T5": {
+          "n": 10,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        }
+      }
+    },
+    "qwen3.8-flash": {
+      "P-D": {
+        "T1": {
+          "n": 25,
+          "schemaValidRate": 64.0,
+          "modelExecutableRate": 0.0,
+          "taskPassRate": 0.0
+        },
+        "T2": {
+          "n": 20,
+          "schemaValidRate": 55.0,
+          "modelExecutableRate": 0.0,
+          "taskPassRate": 0.0
+        },
+        "T3": {
+          "n": 20,
+          "schemaValidRate": 65.0,
+          "modelExecutableRate": 0.0,
+          "taskPassRate": 0.0
+        },
+        "T4": {
+          "n": 25,
+          "schemaValidRate": 64.0,
+          "modelExecutableRate": 8.0,
+          "taskPassRate": 8.0
+        },
+        "T5": {
+          "n": 10,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        }
+      },
+      "S-D": {
+        "T1": {
+          "n": 25,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        },
+        "T2": {
+          "n": 20,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        },
+        "T3": {
+          "n": 20,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 75.0,
+          "taskPassRate": 75.0
+        },
+        "T4": {
+          "n": 25,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 84.0,
+          "taskPassRate": 68.0
+        },
+        "T5": {
+          "n": 10,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        }
+      },
+      "S-T": {
+        "T1": {
+          "n": 25,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        },
+        "T2": {
+          "n": 20,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 95.0
+        },
+        "T3": {
+          "n": 20,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 55.0,
+          "taskPassRate": 50.0
+        },
+        "T4": {
+          "n": 25,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 92.0,
+          "taskPassRate": 80.0
+        },
+        "T5": {
+          "n": 10,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 70.0
+        }
+      },
+      "S-A": {
+        "T1": {
+          "n": 25,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        },
+        "T2": {
+          "n": 20,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        },
+        "T3": {
+          "n": 20,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 95.0,
+          "taskPassRate": 95.0
+        },
+        "T4": {
+          "n": 25,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        },
+        "T5": {
+          "n": 10,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        }
+      }
+    },
+    "hy4-flash": {
+      "P-D": {
+        "T1": {
+          "n": 25,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 0.0,
+          "taskPassRate": 0.0
+        },
+        "T2": {
+          "n": 20,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 0.0,
+          "taskPassRate": 0.0
+        },
+        "T3": {
+          "n": 20,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 0.0,
+          "taskPassRate": 0.0
+        },
+        "T4": {
+          "n": 25,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 8.0,
+          "taskPassRate": 8.0
+        },
+        "T5": {
+          "n": 10,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        }
+      },
+      "S-D": {
+        "T1": {
+          "n": 25,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        },
+        "T2": {
+          "n": 20,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 90.0
+        },
+        "T3": {
+          "n": 20,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 5.0,
+          "taskPassRate": 5.0
+        },
+        "T4": {
+          "n": 25,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 92.0,
+          "taskPassRate": 84.0
+        },
+        "T5": {
+          "n": 10,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        }
+      },
+      "S-T": {
+        "T1": {
+          "n": 25,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        },
+        "T2": {
+          "n": 20,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 75.0
+        },
+        "T3": {
+          "n": 20,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 60.0,
+          "taskPassRate": 60.0
+        },
+        "T4": {
+          "n": 25,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 80.0
+        },
+        "T5": {
+          "n": 10,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        }
+      },
+      "S-A": {
+        "T1": {
+          "n": 25,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        },
+        "T2": {
+          "n": 20,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 90.0
+        },
+        "T3": {
+          "n": 20,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        },
+        "T4": {
+          "n": 25,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 96.0
+        },
+        "T5": {
+          "n": 10,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        }
+      }
+    },
+    "glm-5.3-flash": {
+      "P-D": {
+        "T1": {
+          "n": 25,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 24.0,
+          "taskPassRate": 24.0
+        },
+        "T2": {
+          "n": 20,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 40.0,
+          "taskPassRate": 40.0
+        },
+        "T3": {
+          "n": 20,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 35.0,
+          "taskPassRate": 35.0
+        },
+        "T4": {
+          "n": 25,
+          "schemaValidRate": 96.0,
+          "modelExecutableRate": 24.0,
+          "taskPassRate": 24.0
+        },
+        "T5": {
+          "n": 10,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        }
+      },
+      "S-D": {
+        "T1": {
+          "n": 25,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        },
+        "T2": {
+          "n": 20,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        },
+        "T3": {
+          "n": 20,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 95.0
+        },
+        "T4": {
+          "n": 25,
+          "schemaValidRate": 96.0,
+          "modelExecutableRate": 96.0,
+          "taskPassRate": 96.0
+        },
+        "T5": {
+          "n": 10,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        }
+      },
+      "S-T": {
+        "T1": {
+          "n": 25,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        },
+        "T2": {
+          "n": 20,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        },
+        "T3": {
+          "n": 20,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 95.0,
+          "taskPassRate": 85.0
+        },
+        "T4": {
+          "n": 25,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        },
+        "T5": {
+          "n": 10,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        }
+      },
+      "S-A": {
+        "T1": {
+          "n": 25,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        },
+        "T2": {
+          "n": 20,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        },
+        "T3": {
+          "n": 20,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        },
+        "T4": {
+          "n": 25,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        },
+        "T5": {
+          "n": 10,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        }
+      }
+    }
+  },
+  "agentRepair": {
+    "deepseek-flash": {
+      "n": 100,
+      "firstExecRate": 77.0,
+      "finalExecRate": 100.0,
+      "firstPassRate": 77.0,
+      "finalPassRate": 100.0,
+      "firstFailCount": 23,
+      "repairedPassCount": 23,
+      "stillFailCount": 0,
+      "newErrorIntroducedRuns": 0,
+      "firstErrorCounts": {
+        "控制连接与接口错误": 20,
+        "变量与属性映射错误": 3,
+        "任务要求遗漏或语义偏差": 3
+      },
+      "finalErrorCounts": {},
+      "firstModelCheckErrors": 23,
+      "finalModelCheckErrors": 0,
+      "firstSemanticErrors": 3,
+      "finalSemanticErrors": 0
+    },
+    "deepseek-v4-pro": {
+      "n": 100,
+      "firstExecRate": 94.0,
+      "finalExecRate": 100.0,
+      "firstPassRate": 94.0,
+      "finalPassRate": 100.0,
+      "firstFailCount": 6,
+      "repairedPassCount": 6,
+      "stillFailCount": 0,
+      "newErrorIntroducedRuns": 0,
+      "firstErrorCounts": {
+        "控制连接与接口错误": 6
+      },
+      "finalErrorCounts": {},
+      "firstModelCheckErrors": 6,
+      "finalModelCheckErrors": 0,
+      "firstSemanticErrors": 0,
+      "finalSemanticErrors": 0
+    },
+    "qwen3.8-flash": {
+      "n": 100,
+      "firstExecRate": 73.0,
+      "finalExecRate": 99.0,
+      "firstPassRate": 73.0,
+      "finalPassRate": 99.0,
+      "firstFailCount": 27,
+      "repairedPassCount": 26,
+      "stillFailCount": 1,
+      "newErrorIntroducedRuns": 1,
+      "firstErrorCounts": {
+        "控制连接与接口错误": 19,
+        "遍历与交互仿真错误": 5,
+        "数据端口连接错误": 1,
+        "能力与设备引用错误": 1,
+        "任务要求遗漏或语义偏差": 2,
+        "结构与拓扑错误": 1
+      },
+      "finalErrorCounts": {
+        "控制连接与接口错误": 1
+      },
+      "firstModelCheckErrors": 27,
+      "finalModelCheckErrors": 1,
+      "firstSemanticErrors": 2,
+      "finalSemanticErrors": 0
+    },
+    "hy4-flash": {
+      "n": 100,
+      "firstExecRate": 84.0,
+      "finalExecRate": 100.0,
+      "firstPassRate": 81.0,
+      "finalPassRate": 97.0,
+      "firstFailCount": 19,
+      "repairedPassCount": 16,
+      "stillFailCount": 3,
+      "newErrorIntroducedRuns": 0,
+      "firstErrorCounts": {
+        "任务要求遗漏或语义偏差": 3,
+        "控制连接与接口错误": 16
+      },
+      "finalErrorCounts": {
+        "任务要求遗漏或语义偏差": 3
+      },
+      "firstModelCheckErrors": 16,
+      "finalModelCheckErrors": 0,
+      "firstSemanticErrors": 3,
+      "finalSemanticErrors": 3
+    },
+    "glm-5.3-flash": {
+      "n": 100,
+      "firstExecRate": 77.0,
+      "finalExecRate": 100.0,
+      "firstPassRate": 76.0,
+      "finalPassRate": 100.0,
+      "firstFailCount": 24,
+      "repairedPassCount": 24,
+      "stillFailCount": 0,
+      "newErrorIntroducedRuns": 0,
+      "firstErrorCounts": {
+        "控制连接与接口错误": 22,
+        "变量与属性映射错误": 2,
+        "任务要求遗漏或语义偏差": 4,
+        "结构与拓扑错误": 2
+      },
+      "finalErrorCounts": {},
+      "firstModelCheckErrors": 26,
+      "finalModelCheckErrors": 0,
+      "firstSemanticErrors": 4,
+      "finalSemanticErrors": 0
+    }
+  },
+  "caseT425": {
+    "deepseek-flash": {
+      "P-D": {
+        "llmCalls": 1,
+        "toolCalls": 0,
+        "revisions": 0,
+        "totalTokens": 13656,
+        "elapsedSec": 13.397,
+        "firstEval": {
+          "schemaValid": true,
+          "modelExecutable": false,
+          "taskPass": false,
+          "errorCategories": [
+            "控制连接与接口错误",
+            "能力与设备引用错误",
+            "变量与属性映射错误",
+            "任务要求遗漏或语义偏差"
+          ]
+        },
+        "finalEval": {
+          "schemaValid": true,
+          "modelExecutable": false,
+          "taskPass": false,
+          "errorCategories": [
+            "控制连接与接口错误",
+            "能力与设备引用错误",
+            "变量与属性映射错误",
+            "任务要求遗漏或语义偏差"
+          ],
+          "semanticErrors": [
+            "缺少必要设备能力调用 dev=44 capability_8 (需>=1, 实=0)",
+            "缺少必要设备能力调用 dev=35 capability_1 (需>=2, 实=0)",
+            "缺少必要设备能力调用 dev=35 capability_2 (需>=1, 实=0)",
+            "缺少必要设备能力调用 dev=41 capability_2 (需>=2, 实=0)",
+            "缺少必要设备能力调用 dev=38 capability_1 (需>=1, 实=0)",
+            "缺少必要设备能力调用 dev=41 capability_1 (需>=1, 实=0)",
+            "缺少必要设备能力调用 dev=41 capability_3 (需>=1, 实=0)",
+            "缺少或参数值不匹配 dev=41 capability_2 期望参数 {'parameter_1': 1.5}",
+            "缺少或参数值不匹配 dev=38 capability_1 期望参数 {'parameter_1': 50.0}",
+            "缺少或参数值不匹配 dev=41 capability_1 期望参数 {'parameter_1': 280.0, 'parameter_2': 30}",
+            "缺少或参数值不匹配 dev=41 capability_2 期望参数 {'parameter_1': 0.0}",
+            "缺少属性映射 dev=41 attributesMapping=attribute_1"
+          ]
+        },
+        "nodeCount": 19,
+        "ifcConnCount": 39,
+        "portConnCount": 1,
+        "trace": []
+      },
+      "S-D": {
+        "llmCalls": 1,
+        "toolCalls": 0,
+        "revisions": 0,
+        "totalTokens": 18323,
+        "elapsedSec": 14.288,
+        "firstEval": {
+          "schemaValid": true,
+          "modelExecutable": false,
+          "taskPass": false,
+          "errorCategories": [
+            "控制连接与接口错误",
+            "变量与属性映射错误",
+            "任务要求遗漏或语义偏差"
+          ]
+        },
+        "finalEval": {
+          "schemaValid": true,
+          "modelExecutable": false,
+          "taskPass": false,
+          "errorCategories": [
+            "控制连接与接口错误",
+            "变量与属性映射错误",
+            "任务要求遗漏或语义偏差"
+          ],
+          "semanticErrors": [
+            "缺少属性映射 dev=41 attributesMapping=attribute_1"
+          ]
+        },
+        "nodeCount": 19,
+        "ifcConnCount": 39,
+        "portConnCount": 1,
+        "trace": []
+      },
+      "S-T": {
+        "llmCalls": 6,
+        "toolCalls": 6,
+        "revisions": 5,
+        "totalTokens": 106447,
+        "elapsedSec": 31.497,
+        "firstEval": {
+          "schemaValid": true,
+          "modelExecutable": true,
+          "taskPass": false,
+          "errorCategories": [
+            "任务要求遗漏或语义偏差"
+          ]
+        },
+        "finalEval": {
+          "schemaValid": true,
+          "modelExecutable": true,
+          "taskPass": true,
+          "errorCategories": [],
+          "semanticErrors": []
+        },
+        "nodeCount": 20,
+        "ifcConnCount": 40,
+        "portConnCount": 1,
+        "trace": [
+          {
+            "round": 1,
+            "tool": "validate_workflow",
+            "blocking": false,
+            "issueCount": 0
+          },
+          {
+            "round": 2,
+            "tool": "patch_workflow",
+            "blocking": true,
+            "issueCount": 1
+          },
+          {
+            "round": 3,
+            "tool": "patch_workflow",
+            "blocking": true,
+            "issueCount": 1
+          },
+          {
+            "round": 4,
+            "tool": "patch_workflow",
+            "blocking": true,
+            "issueCount": 1
+          },
+          {
+            "round": 5,
+            "tool": "validate_workflow",
+            "blocking": true,
+            "issueCount": 1
+          },
+          {
+            "round": 6,
+            "tool": "patch_workflow",
+            "blocking": false,
+            "issueCount": 0
+          }
+        ]
+      },
+      "S-A": {
+        "llmCalls": 6,
+        "toolCalls": 16,
+        "revisions": 1,
+        "totalTokens": 106267,
+        "elapsedSec": 20.886,
+        "firstEval": {
+          "schemaValid": true,
+          "modelExecutable": false,
+          "taskPass": false,
+          "errorCategories": [
+            "控制连接与接口错误"
+          ]
+        },
+        "finalEval": {
+          "schemaValid": true,
+          "modelExecutable": true,
+          "taskPass": true,
+          "errorCategories": [],
+          "semanticErrors": []
+        },
+        "nodeCount": 20,
+        "ifcConnCount": 40,
+        "portConnCount": 1,
+        "trace": [
+          {
+            "round": 1,
+            "tool": "list_device_catalog",
+            "blocking": null,
+            "issueCount": null
+          },
+          {
+            "round": 1,
+            "tool": "list_workflow_catalog",
+            "blocking": null,
+            "issueCount": null
+          },
+          {
+            "round": 2,
+            "tool": "get_device_model",
+            "blocking": null,
+            "issueCount": null
+          },
+          {
+            "round": 2,
+            "tool": "get_device_model",
+            "blocking": null,
+            "issueCount": null
+          },
+          {
+            "round": 2,
+            "tool": "get_device_model",
+            "blocking": null,
+            "issueCount": null
+          },
+          {
+            "round": 2,
+            "tool": "get_device_model",
+            "blocking": null,
+            "issueCount": null
+          },
+          {
+            "round": 2,
+            "tool": "get_workflow_model",
+            "blocking": null,
+            "issueCount": null
+          },
+          {
+            "round": 2,
+            "tool": "get_workflow_model",
+            "blocking": null,
+            "issueCount": null
+          },
+          {
+            "round": 2,
+            "tool": "get_workflow_model",
+            "blocking": null,
+            "issueCount": null
+          },
+          {
+            "round": 2,
+            "tool": "get_workflow_model",
+            "blocking": null,
+            "issueCount": null
+          },
+          {
+            "round": 2,
+            "tool": "get_workflow_model",
+            "blocking": null,
+            "issueCount": null
+          },
+          {
+            "round": 2,
+            "tool": "get_workflow_model",
+            "blocking": null,
+            "issueCount": null
+          },
+          {
+            "round": 3,
+            "tool": "validate_workflow",
+            "blocking": true,
+            "issueCount": 1
+          },
+          {
+            "round": 4,
+            "tool": "patch_workflow",
+            "blocking": false,
+            "issueCount": 0
+          },
+          {
+            "round": 5,
+            "tool": "simulate_workflow",
+            "blocking": false,
+            "issueCount": 0
+          },
+          {
+            "round": 6,
+            "tool": "save_draft",
+            "blocking": false,
+            "issueCount": 0
+          }
+        ]
+      }
+    },
+    "deepseek-v4-pro": {
+      "P-D": {
+        "llmCalls": 1,
+        "toolCalls": 0,
+        "revisions": 0,
+        "totalTokens": 14128,
+        "elapsedSec": 29.042,
+        "firstEval": {
+          "schemaValid": true,
+          "modelExecutable": false,
+          "taskPass": false,
+          "errorCategories": [
+            "能力与设备引用错误",
+            "任务要求遗漏或语义偏差"
+          ]
+        },
+        "finalEval": {
+          "schemaValid": true,
+          "modelExecutable": false,
+          "taskPass": false,
+          "errorCategories": [
+            "能力与设备引用错误",
+            "任务要求遗漏或语义偏差"
+          ],
+          "semanticErrors": [
+            "缺少必要设备能力调用 dev=44 capability_8 (需>=1, 实=0)",
+            "缺少必要设备能力调用 dev=35 capability_1 (需>=2, 实=0)",
+            "缺少必要设备能力调用 dev=35 capability_2 (需>=1, 实=0)",
+            "缺少必要设备能力调用 dev=41 capability_2 (需>=2, 实=0)",
+            "缺少必要设备能力调用 dev=38 capability_1 (需>=1, 实=0)",
+            "缺少必要设备能力调用 dev=41 capability_1 (需>=1, 实=0)",
+            "缺少必要设备能力调用 dev=41 capability_3 (需>=1, 实=0)",
+            "缺少或参数值不匹配 dev=41 capability_2 期望参数 {'parameter_1': 1.5}",
+            "缺少或参数值不匹配 dev=38 capability_1 期望参数 {'parameter_1': 50.0}",
+            "缺少或参数值不匹配 dev=41 capability_1 期望参数 {'parameter_1': 280.0, 'parameter_2': 30}",
+            "缺少或参数值不匹配 dev=41 capability_2 期望参数 {'parameter_1': 0.0}"
+          ]
+        },
+        "nodeCount": 20,
+        "ifcConnCount": 40,
+        "portConnCount": 1,
+        "trace": []
+      },
+      "S-D": {
+        "llmCalls": 1,
+        "toolCalls": 0,
+        "revisions": 0,
+        "totalTokens": 18382,
+        "elapsedSec": 27.575,
+        "firstEval": {
+          "schemaValid": true,
+          "modelExecutable": true,
+          "taskPass": false,
+          "errorCategories": [
+            "任务要求遗漏或语义偏差"
+          ]
+        },
+        "finalEval": {
+          "schemaValid": true,
+          "modelExecutable": true,
+          "taskPass": false,
+          "errorCategories": [
+            "任务要求遗漏或语义偏差"
+          ],
+          "semanticErrors": [
+            "缺少必要子流程引用 subFlowModelId=101",
+            "缺少必要子流程引用 subFlowModelId=102",
+            "缺少必要子流程引用 subFlowModelId=100",
+            "缺少必要子流程引用 subFlowModelId=99",
+            "缺少必要子流程引用 subFlowModelId=103",
+            "缺少必要子流程引用 subFlowModelId=104"
+          ]
+        },
+        "nodeCount": 16,
+        "ifcConnCount": 36,
+        "portConnCount": 1,
+        "trace": []
+      },
+      "S-T": {
+        "llmCalls": 3,
+        "toolCalls": 3,
+        "revisions": 0,
+        "totalTokens": 72791,
+        "elapsedSec": 95.596,
+        "firstEval": {
+          "schemaValid": true,
+          "modelExecutable": true,
+          "taskPass": true,
+          "errorCategories": []
+        },
+        "finalEval": {
+          "schemaValid": true,
+          "modelExecutable": true,
+          "taskPass": true,
+          "errorCategories": [],
+          "semanticErrors": []
+        },
+        "nodeCount": 20,
+        "ifcConnCount": 40,
+        "portConnCount": 1,
+        "trace": [
+          {
+            "round": 1,
+            "tool": "validate_workflow",
+            "blocking": true,
+            "issueCount": null
+          },
+          {
+            "round": 2,
+            "tool": "validate_workflow",
+            "blocking": false,
+            "issueCount": 0
+          },
+          {
+            "round": 3,
+            "tool": "save_draft",
+            "blocking": false,
+            "issueCount": 0
+          }
+        ]
+      },
+      "S-A": {
+        "llmCalls": 12,
+        "toolCalls": 21,
+        "revisions": 6,
+        "totalTokens": 318133,
+        "elapsedSec": 163.918,
+        "firstEval": {
+          "schemaValid": true,
+          "modelExecutable": false,
+          "taskPass": false,
+          "errorCategories": [
+            "控制连接与接口错误"
+          ]
+        },
+        "finalEval": {
+          "schemaValid": true,
+          "modelExecutable": true,
+          "taskPass": true,
+          "errorCategories": [],
+          "semanticErrors": []
+        },
+        "nodeCount": 20,
+        "ifcConnCount": 40,
+        "portConnCount": 1,
+        "trace": [
+          {
+            "round": 1,
+            "tool": "list_device_catalog",
+            "blocking": null,
+            "issueCount": null
+          },
+          {
+            "round": 1,
+            "tool": "list_workflow_catalog",
+            "blocking": null,
+            "issueCount": null
+          },
+          {
+            "round": 2,
+            "tool": "get_device_model",
+            "blocking": null,
+            "issueCount": null
+          },
+          {
+            "round": 2,
+            "tool": "get_device_model",
+            "blocking": null,
+            "issueCount": null
+          },
+          {
+            "round": 2,
+            "tool": "get_device_model",
+            "blocking": null,
+            "issueCount": null
+          },
+          {
+            "round": 2,
+            "tool": "get_device_model",
+            "blocking": null,
+            "issueCount": null
+          },
+          {
+            "round": 2,
+            "tool": "get_workflow_model",
+            "blocking": null,
+            "issueCount": null
+          },
+          {
+            "round": 2,
+            "tool": "get_workflow_model",
+            "blocking": null,
+            "issueCount": null
+          },
+          {
+            "round": 2,
+            "tool": "get_workflow_model",
+            "blocking": null,
+            "issueCount": null
+          },
+          {
+            "round": 2,
+            "tool": "get_workflow_model",
+            "blocking": null,
+            "issueCount": null
+          },
+          {
+            "round": 2,
+            "tool": "get_workflow_model",
+            "blocking": null,
+            "issueCount": null
+          },
+          {
+            "round": 2,
+            "tool": "get_workflow_model",
+            "blocking": null,
+            "issueCount": null
+          },
+          {
+            "round": 4,
+            "tool": "validate_workflow",
+            "blocking": true,
+            "issueCount": 1
+          },
+          {
+            "round": 5,
+            "tool": "patch_workflow",
+            "blocking": true,
+            "issueCount": 1
+          },
+          {
+            "round": 6,
+            "tool": "patch_workflow",
+            "blocking": false,
+            "issueCount": 0
+          },
+          {
+            "round": 7,
+            "tool": "patch_workflow",
+            "blocking": false,
+            "issueCount": 0
+          },
+          {
+            "round": 8,
+            "tool": "patch_workflow",
+            "blocking": false,
+            "issueCount": 0
+          },
+          {
+            "round": 9,
+            "tool": "patch_workflow",
+            "blocking": false,
+            "issueCount": 0
+          },
+          {
+            "round": 10,
+            "tool": "patch_workflow",
+            "blocking": false,
+            "issueCount": 0
+          },
+          {
+            "round": 11,
+            "tool": "simulate_workflow",
+            "blocking": false,
+            "issueCount": 0
+          },
+          {
+            "round": 12,
+            "tool": "save_draft",
+            "blocking": false,
+            "issueCount": 0
+          }
+        ]
+      }
+    },
+    "qwen3.8-flash": {
+      "P-D": {
+        "llmCalls": 1,
+        "toolCalls": 0,
+        "revisions": 0,
+        "totalTokens": 14379,
+        "elapsedSec": 59.835,
+        "firstEval": {
+          "schemaValid": true,
+          "modelExecutable": false,
+          "taskPass": false,
+          "errorCategories": [
+            "控制连接与接口错误",
+            "能力与设备引用错误",
+            "任务要求遗漏或语义偏差"
+          ]
+        },
+        "finalEval": {
+          "schemaValid": true,
+          "modelExecutable": false,
+          "taskPass": false,
+          "errorCategories": [
+            "控制连接与接口错误",
+            "能力与设备引用错误",
+            "任务要求遗漏或语义偏差"
+          ],
+          "semanticErrors": [
+            "缺少必要设备能力调用 dev=44 capability_8 (需>=1, 实=0)",
+            "缺少必要设备能力调用 dev=35 capability_1 (需>=2, 实=0)",
+            "缺少必要设备能力调用 dev=35 capability_2 (需>=1, 实=0)",
+            "缺少必要设备能力调用 dev=41 capability_2 (需>=2, 实=0)",
+            "缺少必要设备能力调用 dev=38 capability_1 (需>=1, 实=0)",
+            "缺少必要设备能力调用 dev=41 capability_1 (需>=1, 实=0)",
+            "缺少必要设备能力调用 dev=41 capability_3 (需>=1, 实=0)",
+            "缺少或参数值不匹配 dev=41 capability_2 期望参数 {'parameter_1': 1.5}",
+            "缺少或参数值不匹配 dev=38 capability_1 期望参数 {'parameter_1': 50.0}",
+            "缺少或参数值不匹配 dev=41 capability_1 期望参数 {'parameter_1': 280.0, 'parameter_2': 30}",
+            "缺少或参数值不匹配 dev=41 capability_2 期望参数 {'parameter_1': 0.0}"
+          ]
+        },
+        "nodeCount": 19,
+        "ifcConnCount": 39,
+        "portConnCount": 1,
+        "trace": []
+      },
+      "S-D": {
+        "llmCalls": 1,
+        "toolCalls": 0,
+        "revisions": 0,
+        "totalTokens": 19597,
+        "elapsedSec": 29.592,
+        "firstEval": {
+          "schemaValid": true,
+          "modelExecutable": false,
+          "taskPass": false,
+          "errorCategories": [
+            "控制连接与接口错误",
+            "任务要求遗漏或语义偏差"
+          ]
+        },
+        "finalEval": {
+          "schemaValid": true,
+          "modelExecutable": false,
+          "taskPass": false,
+          "errorCategories": [
+            "控制连接与接口错误",
+            "任务要求遗漏或语义偏差"
+          ],
+          "semanticErrors": [
+            "缺少必要子流程引用 subFlowModelId=101",
+            "缺少必要子流程引用 subFlowModelId=102",
+            "缺少必要子流程引用 subFlowModelId=100"
+          ]
+        },
+        "nodeCount": 17,
+        "ifcConnCount": 37,
+        "portConnCount": 1,
+        "trace": []
+      },
+      "S-T": {
+        "llmCalls": 6,
+        "toolCalls": 6,
+        "revisions": 5,
+        "totalTokens": 131411,
+        "elapsedSec": 68.974,
+        "firstEval": {
+          "schemaValid": false,
+          "modelExecutable": false,
+          "taskPass": false,
+          "errorCategories": [
+            "结构与拓扑错误",
+            "任务要求遗漏或语义偏差"
+          ]
+        },
+        "finalEval": {
+          "schemaValid": true,
+          "modelExecutable": true,
+          "taskPass": false,
+          "errorCategories": [
+            "任务要求遗漏或语义偏差"
+          ],
+          "semanticErrors": [
+            "缺少必要子流程引用 subFlowModelId=101",
+            "缺少必要子流程引用 subFlowModelId=102",
+            "缺少必要子流程引用 subFlowModelId=100"
+          ]
+        },
+        "nodeCount": 18,
+        "ifcConnCount": 38,
+        "portConnCount": 1,
+        "trace": [
+          {
+            "round": 1,
+            "tool": "validate_workflow",
+            "blocking": true,
+            "issueCount": 2
+          },
+          {
+            "round": 2,
+            "tool": "patch_workflow",
+            "blocking": true,
+            "issueCount": 2
+          },
+          {
+            "round": 3,
+            "tool": "patch_workflow",
+            "blocking": true,
+            "issueCount": 1
+          },
+          {
+            "round": 4,
+            "tool": "patch_workflow",
+            "blocking": true,
+            "issueCount": 1
+          },
+          {
+            "round": 5,
+            "tool": "validate_workflow",
+            "blocking": true,
+            "issueCount": 1
+          },
+          {
+            "round": 6,
+            "tool": "patch_workflow",
+            "blocking": false,
+            "issueCount": 0
+          }
+        ]
+      },
+      "S-A": {
+        "llmCalls": 5,
+        "toolCalls": 7,
+        "revisions": 0,
+        "totalTokens": 77758,
+        "elapsedSec": 48.682,
+        "firstEval": {
+          "schemaValid": true,
+          "modelExecutable": true,
+          "taskPass": true,
+          "errorCategories": []
+        },
+        "finalEval": {
+          "schemaValid": true,
+          "modelExecutable": true,
+          "taskPass": true,
+          "errorCategories": [],
+          "semanticErrors": []
+        },
+        "nodeCount": 20,
+        "ifcConnCount": 40,
+        "portConnCount": 1,
+        "trace": [
+          {
+            "round": 1,
+            "tool": "list_device_catalog",
+            "blocking": null,
+            "issueCount": null
+          },
+          {
+            "round": 1,
+            "tool": "list_workflow_catalog",
+            "blocking": null,
+            "issueCount": null
+          },
+          {
+            "round": 2,
+            "tool": "get_device_model",
+            "blocking": null,
+            "issueCount": null
+          },
+          {
+            "round": 2,
+            "tool": "get_workflow_model",
+            "blocking": null,
+            "issueCount": null
+          },
+          {
+            "round": 3,
+            "tool": "validate_workflow",
+            "blocking": false,
+            "issueCount": 0
+          },
+          {
+            "round": 4,
+            "tool": "simulate_workflow",
+            "blocking": false,
+            "issueCount": 0
+          },
+          {
+            "round": 5,
+            "tool": "save_draft",
+            "blocking": false,
+            "issueCount": 0
+          }
+        ]
+      }
+    },
+    "hy4-flash": {
+      "P-D": {
+        "llmCalls": 1,
+        "toolCalls": 0,
+        "revisions": 0,
+        "totalTokens": 13715,
+        "elapsedSec": 21.676,
+        "firstEval": {
+          "schemaValid": true,
+          "modelExecutable": false,
+          "taskPass": false,
+          "errorCategories": [
+            "控制连接与接口错误",
+            "能力与设备引用错误",
+            "任务要求遗漏或语义偏差"
+          ]
+        },
+        "finalEval": {
+          "schemaValid": true,
+          "modelExecutable": false,
+          "taskPass": false,
+          "errorCategories": [
+            "控制连接与接口错误",
+            "能力与设备引用错误",
+            "任务要求遗漏或语义偏差"
+          ],
+          "semanticErrors": [
+            "缺少必要设备能力调用 dev=44 capability_8 (需>=1, 实=0)",
+            "缺少必要设备能力调用 dev=35 capability_1 (需>=2, 实=0)",
+            "缺少必要设备能力调用 dev=35 capability_2 (需>=1, 实=0)",
+            "缺少必要设备能力调用 dev=41 capability_2 (需>=2, 实=0)",
+            "缺少必要设备能力调用 dev=38 capability_1 (需>=1, 实=0)",
+            "缺少必要设备能力调用 dev=41 capability_1 (需>=1, 实=0)",
+            "缺少必要设备能力调用 dev=41 capability_3 (需>=1, 实=0)",
+            "缺少或参数值不匹配 dev=41 capability_2 期望参数 {'parameter_1': 1.5}",
+            "缺少或参数值不匹配 dev=38 capability_1 期望参数 {'parameter_1': 50.0}",
+            "缺少或参数值不匹配 dev=41 capability_1 期望参数 {'parameter_1': 280.0, 'parameter_2': 30}",
+            "缺少或参数值不匹配 dev=41 capability_2 期望参数 {'parameter_1': 0.0}"
+          ]
+        },
+        "nodeCount": 19,
+        "ifcConnCount": 39,
+        "portConnCount": 1,
+        "trace": []
+      },
+      "S-D": {
+        "llmCalls": 1,
+        "toolCalls": 0,
+        "revisions": 0,
+        "totalTokens": 18782,
+        "elapsedSec": 35.654,
+        "firstEval": {
+          "schemaValid": true,
+          "modelExecutable": true,
+          "taskPass": true,
+          "errorCategories": []
+        },
+        "finalEval": {
+          "schemaValid": true,
+          "modelExecutable": true,
+          "taskPass": true,
+          "errorCategories": [],
+          "semanticErrors": []
+        },
+        "nodeCount": 20,
+        "ifcConnCount": 40,
+        "portConnCount": 1,
+        "trace": []
+      },
+      "S-T": {
+        "llmCalls": 2,
+        "toolCalls": 2,
+        "revisions": 0,
+        "totalTokens": 35169,
+        "elapsedSec": 26.824,
+        "firstEval": {
+          "schemaValid": true,
+          "modelExecutable": true,
+          "taskPass": false,
+          "errorCategories": [
+            "任务要求遗漏或语义偏差"
+          ]
+        },
+        "finalEval": {
+          "schemaValid": true,
+          "modelExecutable": true,
+          "taskPass": false,
+          "errorCategories": [
+            "任务要求遗漏或语义偏差"
+          ],
+          "semanticErrors": [
+            "缺少必要子流程引用 subFlowModelId=101",
+            "缺少必要子流程引用 subFlowModelId=102",
+            "缺少必要子流程引用 subFlowModelId=99",
+            "缺少必要子流程引用 subFlowModelId=103",
+            "缺少必要子流程引用 subFlowModelId=104",
+            "执行顺序不满足: sub:100 未可达 dev:44:capability_8"
+          ]
+        },
+        "nodeCount": 16,
+        "ifcConnCount": 36,
+        "portConnCount": 1,
+        "trace": [
+          {
+            "round": 1,
+            "tool": "validate_workflow",
+            "blocking": false,
+            "issueCount": 0
+          },
+          {
+            "round": 2,
+            "tool": "save_draft",
+            "blocking": false,
+            "issueCount": 0
+          }
+        ]
+      },
+      "S-A": {
+        "llmCalls": 6,
+        "toolCalls": 8,
+        "revisions": 1,
+        "totalTokens": 100695,
+        "elapsedSec": 43.151,
+        "firstEval": {
+          "schemaValid": true,
+          "modelExecutable": false,
+          "taskPass": false,
+          "errorCategories": [
+            "控制连接与接口错误"
+          ]
+        },
+        "finalEval": {
+          "schemaValid": true,
+          "modelExecutable": true,
+          "taskPass": true,
+          "errorCategories": [],
+          "semanticErrors": []
+        },
+        "nodeCount": 20,
+        "ifcConnCount": 40,
+        "portConnCount": 1,
+        "trace": [
+          {
+            "round": 1,
+            "tool": "list_device_catalog",
+            "blocking": null,
+            "issueCount": null
+          },
+          {
+            "round": 1,
+            "tool": "list_workflow_catalog",
+            "blocking": null,
+            "issueCount": null
+          },
+          {
+            "round": 2,
+            "tool": "get_device_model",
+            "blocking": null,
+            "issueCount": null
+          },
+          {
+            "round": 2,
+            "tool": "get_workflow_model",
+            "blocking": null,
+            "issueCount": null
+          },
+          {
+            "round": 3,
+            "tool": "validate_workflow",
+            "blocking": true,
+            "issueCount": 1
+          },
+          {
+            "round": 4,
+            "tool": "patch_workflow",
+            "blocking": false,
+            "issueCount": 0
+          },
+          {
+            "round": 5,
+            "tool": "simulate_workflow",
+            "blocking": false,
+            "issueCount": 0
+          },
+          {
+            "round": 6,
+            "tool": "save_draft",
+            "blocking": false,
+            "issueCount": 0
+          }
+        ]
+      }
+    },
+    "glm-5.3-flash": {
+      "P-D": {
+        "llmCalls": 1,
+        "toolCalls": 0,
+        "revisions": 0,
+        "totalTokens": 25276,
+        "elapsedSec": 220.143,
+        "firstEval": {
+          "schemaValid": false,
+          "modelExecutable": false,
+          "taskPass": false,
+          "errorCategories": [
+            "错误拒绝或无有效输出"
+          ]
+        },
+        "finalEval": {
+          "schemaValid": false,
+          "modelExecutable": false,
+          "taskPass": false,
+          "errorCategories": [
+            "错误拒绝或无有效输出"
+          ],
+          "semanticErrors": [
+            "任务应生成有效工作流但被拒绝或输出为空"
+          ]
+        },
+        "nodeCount": 0,
+        "ifcConnCount": 0,
+        "portConnCount": 0,
+        "trace": []
+      },
+      "S-D": {
+        "llmCalls": 1,
+        "toolCalls": 0,
+        "revisions": 0,
+        "totalTokens": 29252,
+        "elapsedSec": 217.568,
+        "firstEval": {
+          "schemaValid": false,
+          "modelExecutable": false,
+          "taskPass": false,
+          "errorCategories": [
+            "错误拒绝或无有效输出"
+          ]
+        },
+        "finalEval": {
+          "schemaValid": false,
+          "modelExecutable": false,
+          "taskPass": false,
+          "errorCategories": [
+            "错误拒绝或无有效输出"
+          ],
+          "semanticErrors": [
+            "任务应生成有效工作流但被拒绝或输出为空"
+          ]
+        },
+        "nodeCount": 0,
+        "ifcConnCount": 0,
+        "portConnCount": 0,
+        "trace": []
+      },
+      "S-T": {
+        "llmCalls": 3,
+        "toolCalls": 2,
+        "revisions": 0,
+        "totalTokens": 77469,
+        "elapsedSec": 368.81,
+        "firstEval": {
+          "schemaValid": true,
+          "modelExecutable": true,
+          "taskPass": true,
+          "errorCategories": []
+        },
+        "finalEval": {
+          "schemaValid": true,
+          "modelExecutable": true,
+          "taskPass": true,
+          "errorCategories": [],
+          "semanticErrors": []
+        },
+        "nodeCount": 20,
+        "ifcConnCount": 40,
+        "portConnCount": 1,
+        "trace": [
+          {
+            "round": 2,
+            "tool": "validate_workflow",
+            "blocking": false,
+            "issueCount": 0
+          },
+          {
+            "round": 3,
+            "tool": "save_draft",
+            "blocking": false,
+            "issueCount": 0
+          }
+        ]
+      },
+      "S-A": {
+        "llmCalls": 10,
+        "toolCalls": 11,
+        "revisions": 1,
+        "totalTokens": 217245,
+        "elapsedSec": 1125.79,
+        "firstEval": {
+          "schemaValid": true,
+          "modelExecutable": true,
+          "taskPass": false,
+          "errorCategories": [
+            "任务要求遗漏或语义偏差"
+          ]
+        },
+        "finalEval": {
+          "schemaValid": true,
+          "modelExecutable": true,
+          "taskPass": true,
+          "errorCategories": [],
+          "semanticErrors": []
+        },
+        "nodeCount": 20,
+        "ifcConnCount": 40,
+        "portConnCount": 1,
+        "trace": [
+          {
+            "round": 1,
+            "tool": "list_device_catalog",
+            "blocking": null,
+            "issueCount": null
+          },
+          {
+            "round": 1,
+            "tool": "list_workflow_catalog",
+            "blocking": null,
+            "issueCount": null
+          },
+          {
+            "round": 2,
+            "tool": "get_device_model",
+            "blocking": null,
+            "issueCount": null
+          },
+          {
+            "round": 2,
+            "tool": "get_workflow_model",
+            "blocking": null,
+            "issueCount": null
+          },
+          {
+            "round": 4,
+            "tool": "validate_workflow",
+            "blocking": true,
+            "issueCount": null
+          },
+          {
+            "round": 5,
+            "tool": "validate_workflow",
+            "blocking": true,
+            "issueCount": null
+          },
+          {
+            "round": 6,
+            "tool": "validate_workflow",
+            "blocking": false,
+            "issueCount": 0
+          },
+          {
+            "round": 7,
+            "tool": "simulate_workflow",
+            "blocking": false,
+            "issueCount": 0
+          },
+          {
+            "round": 8,
+            "tool": "patch_workflow",
+            "blocking": false,
+            "issueCount": 0
+          },
+          {
+            "round": 9,
+            "tool": "simulate_workflow",
+            "blocking": false,
+            "issueCount": 0
+          },
+          {
+            "round": 10,
+            "tool": "save_draft",
+            "blocking": false,
+            "issueCount": 0
+          }
+        ]
+      }
+    }
+  }
+}

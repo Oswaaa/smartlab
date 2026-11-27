@@ -1,0 +1,1318 @@
+{
+  "devices": [
+    {
+      "deviceModelId": 35,
+      "deviceModelName": "电磁阀模型",
+      "categoryName": "电磁阀",
+      "capabilities": [
+        {
+          "capabilityName": "capability_1",
+          "displayName": "打开电磁阀",
+          "isAbort": false,
+          "parameters": []
+        },
+        {
+          "capabilityName": "capability_2",
+          "displayName": "关闭电磁阀",
+          "isAbort": false,
+          "parameters": []
+        }
+      ],
+      "attributes": [
+        {
+          "attributeName": "attribute_1",
+          "displayName": "当前状态",
+          "dataType": "BOOLEAN",
+          "unit": ""
+        }
+      ],
+      "interfaces": [
+        {
+          "name": "Interface_workflow_in",
+          "direction": "IN",
+          "interfaceType": "WORKFLOW"
+        },
+        {
+          "name": "Interface_state_out",
+          "direction": "OUT",
+          "interfaceType": "STATE"
+        }
+      ],
+      "stateRegions": [
+        {
+          "regionName": "Main",
+          "regionType": "OPERATIONAL",
+          "states": [
+            "打开",
+            "关闭"
+          ]
+        }
+      ]
+    },
+    {
+      "deviceModelId": 37,
+      "deviceModelName": "热阱模型",
+      "categoryName": "热阱",
+      "capabilities": [
+        {
+          "capabilityName": "capability_1",
+          "displayName": "设置目标温度",
+          "isAbort": false,
+          "parameters": [
+            {
+              "name": "parameter_1",
+              "displayName": "目标温度",
+              "dataType": "DOUBLE",
+              "required": true,
+              "unit": "℃"
+            }
+          ]
+        },
+        {
+          "capabilityName": "capability_2",
+          "displayName": "设置报警温度",
+          "isAbort": false,
+          "parameters": [
+            {
+              "name": "parameter_1",
+              "displayName": "报警温度",
+              "dataType": "DOUBLE",
+              "required": true,
+              "unit": "℃"
+            }
+          ]
+        }
+      ],
+      "attributes": [
+        {
+          "attributeName": "attribute_1",
+          "displayName": "当前温度",
+          "dataType": "DOUBLE",
+          "unit": "℃"
+        }
+      ],
+      "interfaces": [
+        {
+          "name": "Interface_workflow_in",
+          "direction": "IN",
+          "interfaceType": "WORKFLOW"
+        },
+        {
+          "name": "Interface_state_out",
+          "direction": "OUT",
+          "interfaceType": "STATE"
+        }
+      ],
+      "stateRegions": [
+        {
+          "regionName": "Main",
+          "regionType": "OPERATIONAL",
+          "states": [
+            "空闲",
+            "调节中",
+            "保持中"
+          ]
+        },
+        {
+          "regionName": "Exception",
+          "regionType": "EXCEPTION",
+          "states": [
+            "温度异常"
+          ]
+        }
+      ]
+    },
+    {
+      "deviceModelId": 38,
+      "deviceModelName": "气质流量计模型",
+      "categoryName": "气质流量计",
+      "capabilities": [
+        {
+          "capabilityName": "capability_1",
+          "displayName": "设置气体流量",
+          "isAbort": false,
+          "parameters": [
+            {
+              "name": "parameter_1",
+              "displayName": "气体流量",
+              "dataType": "DOUBLE",
+              "required": true,
+              "unit": ""
+            }
+          ]
+        }
+      ],
+      "attributes": [
+        {
+          "attributeName": "attribute_1",
+          "displayName": "气体流量",
+          "dataType": "DOUBLE",
+          "unit": "ml/min"
+        }
+      ],
+      "interfaces": [
+        {
+          "name": "Interface_workflow_in",
+          "direction": "IN",
+          "interfaceType": "WORKFLOW"
+        },
+        {
+          "name": "Interface_state_out",
+          "direction": "OUT",
+          "interfaceType": "STATE"
+        }
+      ],
+      "stateRegions": [
+        {
+          "regionName": "Main",
+          "regionType": "OPERATIONAL",
+          "states": [
+            "空闲",
+            "调节中",
+            "保持中"
+          ]
+        },
+        {
+          "regionName": "Exception",
+          "regionType": "EXCEPTION",
+          "states": [
+            "流量异常"
+          ]
+        }
+      ]
+    },
+    {
+      "deviceModelId": 39,
+      "deviceModelName": "保温箱模型",
+      "categoryName": "保温箱",
+      "capabilities": [
+        {
+          "capabilityName": "capability_1",
+          "displayName": "设置保温温度",
+          "isAbort": false,
+          "parameters": [
+            {
+              "name": "parameter_1",
+              "displayName": "保温温度",
+              "dataType": "DOUBLE",
+              "required": true,
+              "unit": "℃"
+            }
+          ]
+        },
+        {
+          "capabilityName": "capability_2",
+          "displayName": "设置报警温度",
+          "isAbort": false,
+          "parameters": [
+            {
+              "name": "parameter_1",
+              "displayName": "报警温度",
+              "dataType": "DOUBLE",
+              "required": true,
+              "unit": "℃"
+            }
+          ]
+        }
+      ],
+      "attributes": [
+        {
+          "attributeName": "attribute_1",
+          "displayName": "当前温度",
+          "dataType": "DOUBLE",
+          "unit": "℃"
+        }
+      ],
+      "interfaces": [
+        {
+          "name": "Interface_workflow_in",
+          "direction": "IN",
+          "interfaceType": "WORKFLOW"
+        },
+        {
+          "name": "Interface_state_out",
+          "direction": "OUT",
+          "interfaceType": "STATE"
+        }
+      ],
+      "stateRegions": [
+        {
+          "regionName": "Main",
+          "regionType": "OPERATIONAL",
+          "states": [
+            "空闲",
+            "调节中",
+            "保温中"
+          ]
+        },
+        {
+          "regionName": "Exception",
+          "regionType": "EXCEPTION",
+          "states": [
+            "温度异常"
+          ]
+        }
+      ]
+    },
+    {
+      "deviceModelId": 40,
+      "deviceModelName": "色谱仪伴热模型",
+      "categoryName": "色谱仪",
+      "capabilities": [
+        {
+          "capabilityName": "capability_1",
+          "displayName": "设置伴热控温",
+          "isAbort": false,
+          "parameters": [
+            {
+              "name": "parameter_1",
+              "displayName": "目标温度",
+              "dataType": "DOUBLE",
+              "required": true,
+              "unit": "℃"
+            }
+          ]
+        },
+        {
+          "capabilityName": "capability_2",
+          "displayName": "设置报警温度",
+          "isAbort": false,
+          "parameters": [
+            {
+              "name": "parameter_1",
+              "displayName": "报警温度",
+              "dataType": "DOUBLE",
+              "required": true,
+              "unit": "℃"
+            }
+          ]
+        }
+      ],
+      "attributes": [
+        {
+          "attributeName": "attribute_1",
+          "displayName": "当前温度",
+          "dataType": "DOUBLE",
+          "unit": "℃"
+        }
+      ],
+      "interfaces": [
+        {
+          "name": "Interface_workflow_in",
+          "direction": "IN",
+          "interfaceType": "WORKFLOW"
+        },
+        {
+          "name": "Interface_state_out",
+          "direction": "OUT",
+          "interfaceType": "STATE"
+        }
+      ],
+      "stateRegions": [
+        {
+          "regionName": "Main",
+          "regionType": "OPERATIONAL",
+          "states": [
+            "空闲",
+            "调节中",
+            "保温中"
+          ]
+        },
+        {
+          "regionName": "Exception",
+          "regionType": "EXCEPTION",
+          "states": [
+            "温度异常"
+          ]
+        }
+      ]
+    },
+    {
+      "deviceModelId": 41,
+      "deviceModelName": "反应釜模型",
+      "categoryName": "反应釜",
+      "capabilities": [
+        {
+          "capabilityName": "capability_1",
+          "displayName": "加热",
+          "isAbort": false,
+          "parameters": [
+            {
+              "name": "parameter_1",
+              "displayName": "目标温度1",
+              "dataType": "DOUBLE",
+              "required": true,
+              "unit": "℃"
+            },
+            {
+              "name": "parameter_2",
+              "displayName": "加热时间1",
+              "dataType": "INTEGER",
+              "required": true,
+              "unit": "min"
+            },
+            {
+              "name": "parameter_3",
+              "displayName": "目标温度2",
+              "dataType": "DOUBLE",
+              "required": false,
+              "unit": "℃"
+            },
+            {
+              "name": "parameter_4",
+              "displayName": "加热时间2",
+              "dataType": "INTEGER",
+              "required": false,
+              "unit": "min"
+            },
+            {
+              "name": "parameter_5",
+              "displayName": "目标温度3",
+              "dataType": "DOUBLE",
+              "required": false,
+              "unit": "℃"
+            },
+            {
+              "name": "parameter_6",
+              "displayName": "加热时间3",
+              "dataType": "INTEGER",
+              "required": false,
+              "unit": "min"
+            },
+            {
+              "name": "parameter_7",
+              "displayName": "目标温度4",
+              "dataType": "DOUBLE",
+              "required": false,
+              "unit": "℃"
+            },
+            {
+              "name": "parameter_8",
+              "displayName": "加热时间4",
+              "dataType": "INTEGER",
+              "required": false,
+              "unit": "min"
+            },
+            {
+              "name": "parameter_9",
+              "displayName": "目标温度5",
+              "dataType": "DOUBLE",
+              "required": false,
+              "unit": "℃"
+            },
+            {
+              "name": "parameter_10",
+              "displayName": "加热时间5",
+              "dataType": "INTEGER",
+              "required": false,
+              "unit": "min"
+            },
+            {
+              "name": "parameter_11",
+              "displayName": "目标温度6",
+              "dataType": "DOUBLE",
+              "required": false,
+              "unit": "℃"
+            },
+            {
+              "name": "parameter_12",
+              "displayName": "加热时间6",
+              "dataType": "INTEGER",
+              "required": false,
+              "unit": "min"
+            },
+            {
+              "name": "parameter_13",
+              "displayName": "目标温度7",
+              "dataType": "DOUBLE",
+              "required": false,
+              "unit": "℃"
+            },
+            {
+              "name": "parameter_14",
+              "displayName": "加热时间7",
+              "dataType": "INTEGER",
+              "required": false,
+              "unit": "min"
+            },
+            {
+              "name": "parameter_15",
+              "displayName": "目标温度8",
+              "dataType": "DOUBLE",
+              "required": false,
+              "unit": "℃"
+            },
+            {
+              "name": "parameter_16",
+              "displayName": "加热时间8",
+              "dataType": "INTEGER",
+              "required": false,
+              "unit": "min"
+            },
+            {
+              "name": "parameter_17",
+              "displayName": "目标温度9",
+              "dataType": "DOUBLE",
+              "required": false,
+              "unit": "℃"
+            },
+            {
+              "name": "parameter_18",
+              "displayName": "加热时间9",
+              "dataType": "INTEGER",
+              "required": false,
+              "unit": "min"
+            },
+            {
+              "name": "parameter_19",
+              "displayName": "目标温度10",
+              "dataType": "DOUBLE",
+              "required": false,
+              "unit": "℃"
+            },
+            {
+              "name": "parameter_20",
+              "displayName": "加热时间10",
+              "dataType": "INTEGER",
+              "required": false,
+              "unit": "min"
+            }
+          ]
+        },
+        {
+          "capabilityName": "capability_2",
+          "displayName": "加压",
+          "isAbort": false,
+          "parameters": [
+            {
+              "name": "parameter_1",
+              "displayName": "目标压力",
+              "dataType": "DOUBLE",
+              "required": true,
+              "unit": ""
+            }
+          ]
+        },
+        {
+          "capabilityName": "capability_3",
+          "displayName": "停止加热",
+          "isAbort": true,
+          "parameters": []
+        },
+        {
+          "capabilityName": "capability_4",
+          "displayName": "设置报警温度",
+          "isAbort": false,
+          "parameters": [
+            {
+              "name": "parameter_1",
+              "displayName": "报警温度",
+              "dataType": "DOUBLE",
+              "required": true,
+              "unit": "℃"
+            }
+          ]
+        },
+        {
+          "capabilityName": "capability_5",
+          "displayName": "停止加压",
+          "isAbort": true,
+          "parameters": []
+        }
+      ],
+      "attributes": [
+        {
+          "attributeName": "attribute_1",
+          "displayName": "当前温度",
+          "dataType": "DOUBLE",
+          "unit": "℃"
+        },
+        {
+          "attributeName": "attribute_2",
+          "displayName": "当前压力",
+          "dataType": "DOUBLE",
+          "unit": "MPa"
+        }
+      ],
+      "interfaces": [
+        {
+          "name": "Interface_workflow_in",
+          "direction": "IN",
+          "interfaceType": "WORKFLOW"
+        },
+        {
+          "name": "Interface_state_out",
+          "direction": "OUT",
+          "interfaceType": "STATE"
+        }
+      ],
+      "stateRegions": [
+        {
+          "regionName": "温度",
+          "regionType": "OPERATIONAL",
+          "states": [
+            "空闲",
+            "调节中",
+            "保温中"
+          ]
+        },
+        {
+          "regionName": "Exception",
+          "regionType": "EXCEPTION",
+          "states": [
+            "温度异常",
+            "压力异常"
+          ]
+        },
+        {
+          "regionName": "压力",
+          "regionType": "OPERATIONAL",
+          "states": [
+            "空闲",
+            "调节中",
+            "保压中"
+          ]
+        }
+      ]
+    },
+    {
+      "deviceModelId": 42,
+      "deviceModelName": "电动阀模型",
+      "categoryName": "电动阀",
+      "capabilities": [
+        {
+          "capabilityName": "capability_1",
+          "displayName": "打开阀门",
+          "isAbort": false,
+          "parameters": []
+        },
+        {
+          "capabilityName": "capability_2",
+          "displayName": "关闭阀门",
+          "isAbort": false,
+          "parameters": []
+        }
+      ],
+      "attributes": [
+        {
+          "attributeName": "attribute_1",
+          "displayName": "当前状态",
+          "dataType": "BOOLEAN",
+          "unit": ""
+        }
+      ],
+      "interfaces": [
+        {
+          "name": "Interface_workflow_in",
+          "direction": "IN",
+          "interfaceType": "WORKFLOW"
+        },
+        {
+          "name": "Interface_state_out",
+          "direction": "OUT",
+          "interfaceType": "STATE"
+        }
+      ],
+      "stateRegions": [
+        {
+          "regionName": "Main",
+          "regionType": "OPERATIONAL",
+          "states": [
+            "打开",
+            "关闭"
+          ]
+        }
+      ]
+    },
+    {
+      "deviceModelId": 43,
+      "deviceModelName": "PLC控制模型",
+      "categoryName": "上位机系统",
+      "capabilities": [
+        {
+          "capabilityName": "capability_1",
+          "displayName": "获取控制权",
+          "isAbort": false,
+          "parameters": []
+        },
+        {
+          "capabilityName": "capability_2",
+          "displayName": "释放控制权",
+          "isAbort": false,
+          "parameters": []
+        },
+        {
+          "capabilityName": "capability_3",
+          "displayName": "报警消音",
+          "isAbort": false,
+          "parameters": [
+            {
+              "name": "parameter_1",
+              "displayName": "消音",
+              "dataType": "BOOLEAN",
+              "required": true,
+              "unit": ""
+            }
+          ]
+        },
+        {
+          "capabilityName": "capability_4",
+          "displayName": "取消报警消音",
+          "isAbort": false,
+          "parameters": [
+            {
+              "name": "parameter_1",
+              "displayName": "取消消音",
+              "dataType": "BOOLEAN",
+              "required": true,
+              "unit": ""
+            }
+          ]
+        },
+        {
+          "capabilityName": "capability_5",
+          "displayName": "使能控制",
+          "isAbort": false,
+          "parameters": [
+            {
+              "name": "parameter_1",
+              "displayName": "通道编号",
+              "dataType": "INTEGER",
+              "required": true,
+              "unit": ""
+            },
+            {
+              "name": "parameter_2",
+              "displayName": "控制模式",
+              "dataType": "BOOLEAN",
+              "required": true,
+              "unit": ""
+            }
+          ]
+        }
+      ],
+      "attributes": [
+        {
+          "attributeName": "attribute_1",
+          "displayName": "控制权限",
+          "dataType": "BOOLEAN",
+          "unit": ""
+        },
+        {
+          "attributeName": "attribute_2",
+          "displayName": "使能1",
+          "dataType": "BOOLEAN",
+          "unit": ""
+        },
+        {
+          "attributeName": "attribute_3",
+          "displayName": "使能2",
+          "dataType": "BOOLEAN",
+          "unit": ""
+        },
+        {
+          "attributeName": "attribute_4",
+          "displayName": "使能3",
+          "dataType": "BOOLEAN",
+          "unit": ""
+        },
+        {
+          "attributeName": "attribute_5",
+          "displayName": "使能4",
+          "dataType": "BOOLEAN",
+          "unit": ""
+        },
+        {
+          "attributeName": "attribute_6",
+          "displayName": "使能5",
+          "dataType": "BOOLEAN",
+          "unit": ""
+        },
+        {
+          "attributeName": "attribute_7",
+          "displayName": "使能6",
+          "dataType": "BOOLEAN",
+          "unit": ""
+        },
+        {
+          "attributeName": "attribute_8",
+          "displayName": "使能7",
+          "dataType": "BOOLEAN",
+          "unit": ""
+        },
+        {
+          "attributeName": "attribute_9",
+          "displayName": "使能8",
+          "dataType": "BOOLEAN",
+          "unit": ""
+        },
+        {
+          "attributeName": "attribute_10",
+          "displayName": "使能9",
+          "dataType": "BOOLEAN",
+          "unit": ""
+        }
+      ],
+      "interfaces": [
+        {
+          "name": "Interface_workflow_in",
+          "direction": "IN",
+          "interfaceType": "WORKFLOW"
+        },
+        {
+          "name": "Interface_state_out",
+          "direction": "OUT",
+          "interfaceType": "STATE"
+        }
+      ],
+      "stateRegions": [
+        {
+          "regionName": "Main",
+          "regionType": "OPERATIONAL",
+          "states": [
+            "已接管",
+            "未接管"
+          ]
+        }
+      ]
+    },
+    {
+      "deviceModelId": 44,
+      "deviceModelName": "机械臂模型",
+      "categoryName": "机械臂",
+      "capabilities": [
+        {
+          "capabilityName": "capability_1",
+          "displayName": "上下移动到目标位置",
+          "isAbort": false,
+          "parameters": [
+            {
+              "name": "parameter_1",
+              "displayName": "目标轴",
+              "dataType": "INTEGER",
+              "required": true,
+              "unit": ""
+            },
+            {
+              "name": "parameter_2",
+              "displayName": "目标脉冲位置",
+              "dataType": "INTEGER",
+              "required": true,
+              "unit": ""
+            }
+          ]
+        },
+        {
+          "capabilityName": "capability_2",
+          "displayName": "前后移动到目标位置",
+          "isAbort": false,
+          "parameters": [
+            {
+              "name": "parameter_1",
+              "displayName": "目标轴",
+              "dataType": "INTEGER",
+              "required": true,
+              "unit": ""
+            },
+            {
+              "name": "parameter_2",
+              "displayName": "目标脉冲位置",
+              "dataType": "INTEGER",
+              "required": true,
+              "unit": ""
+            }
+          ]
+        },
+        {
+          "capabilityName": "capability_3",
+          "displayName": "左右移动到目标位置",
+          "isAbort": false,
+          "parameters": [
+            {
+              "name": "parameter_1",
+              "displayName": "目标轴",
+              "dataType": "INTEGER",
+              "required": true,
+              "unit": ""
+            },
+            {
+              "name": "parameter_2",
+              "displayName": "目标脉冲位置",
+              "dataType": "INTEGER",
+              "required": true,
+              "unit": ""
+            }
+          ]
+        },
+        {
+          "capabilityName": "capability_4",
+          "displayName": "上下点动",
+          "isAbort": false,
+          "parameters": [
+            {
+              "name": "parameter_1",
+              "displayName": "目标轴",
+              "dataType": "INTEGER",
+              "required": true,
+              "unit": ""
+            },
+            {
+              "name": "parameter_2",
+              "displayName": "方向",
+              "dataType": "INTEGER",
+              "required": true,
+              "unit": ""
+            }
+          ]
+        },
+        {
+          "capabilityName": "capability_5",
+          "displayName": "前后点动",
+          "isAbort": false,
+          "parameters": [
+            {
+              "name": "parameter_1",
+              "displayName": "目标轴",
+              "dataType": "INTEGER",
+              "required": true,
+              "unit": ""
+            },
+            {
+              "name": "parameter_2",
+              "displayName": "方向",
+              "dataType": "INTEGER",
+              "required": true,
+              "unit": ""
+            }
+          ]
+        },
+        {
+          "capabilityName": "capability_6",
+          "displayName": "左右点动",
+          "isAbort": false,
+          "parameters": [
+            {
+              "name": "parameter_1",
+              "displayName": "目标轴",
+              "dataType": "INTEGER",
+              "required": true,
+              "unit": ""
+            },
+            {
+              "name": "parameter_2",
+              "displayName": "方向",
+              "dataType": "INTEGER",
+              "required": true,
+              "unit": ""
+            }
+          ]
+        },
+        {
+          "capabilityName": "capability_7",
+          "displayName": "急停",
+          "isAbort": true,
+          "parameters": []
+        },
+        {
+          "capabilityName": "capability_8",
+          "displayName": "复位",
+          "isAbort": false,
+          "parameters": []
+        },
+        {
+          "capabilityName": "capability_9",
+          "displayName": "打开夹具",
+          "isAbort": false,
+          "parameters": [
+            {
+              "name": "parameter_1",
+              "displayName": "打开",
+              "dataType": "INTEGER",
+              "required": true,
+              "unit": ""
+            }
+          ]
+        },
+        {
+          "capabilityName": "capability_10",
+          "displayName": "关闭夹具",
+          "isAbort": false,
+          "parameters": [
+            {
+              "name": "parameter_1",
+              "displayName": "关闭",
+              "dataType": "INTEGER",
+              "required": true,
+              "unit": ""
+            }
+          ]
+        }
+      ],
+      "attributes": [
+        {
+          "attributeName": "attribute_1",
+          "displayName": "Z轴状态",
+          "dataType": "STRING",
+          "unit": ""
+        },
+        {
+          "attributeName": "attribute_2",
+          "displayName": "Z轴脉冲位置",
+          "dataType": "INTEGER",
+          "unit": ""
+        },
+        {
+          "attributeName": "attribute_3",
+          "displayName": "Y轴状态",
+          "dataType": "STRING",
+          "unit": ""
+        },
+        {
+          "attributeName": "attribute_4",
+          "displayName": "Y轴脉冲位置",
+          "dataType": "INTEGER",
+          "unit": ""
+        },
+        {
+          "attributeName": "attribute_5",
+          "displayName": "X轴状态",
+          "dataType": "STRING",
+          "unit": ""
+        },
+        {
+          "attributeName": "attribute_6",
+          "displayName": "X轴脉冲位置",
+          "dataType": "INTEGER",
+          "unit": ""
+        },
+        {
+          "attributeName": "attribute_7",
+          "displayName": "膨胀夹具状态",
+          "dataType": "BOOLEAN",
+          "unit": ""
+        }
+      ],
+      "interfaces": [
+        {
+          "name": "Interface_workflow_in",
+          "direction": "IN",
+          "interfaceType": "WORKFLOW"
+        },
+        {
+          "name": "Interface_state_out",
+          "direction": "OUT",
+          "interfaceType": "STATE"
+        }
+      ],
+      "stateRegions": [
+        {
+          "regionName": "Main",
+          "regionType": "OPERATIONAL",
+          "states": [
+            "移动中",
+            "静止"
+          ]
+        },
+        {
+          "regionName": "膨胀夹具",
+          "regionType": "OPERATIONAL",
+          "states": [
+            "打开",
+            "关闭"
+          ]
+        }
+      ]
+    },
+    {
+      "deviceModelId": 45,
+      "deviceModelName": "气密连接器模型",
+      "categoryName": "气密连接器",
+      "capabilities": [
+        {
+          "capabilityName": "capability_1",
+          "displayName": "打开",
+          "isAbort": false,
+          "parameters": [
+            {
+              "name": "parameter_1",
+              "displayName": "输出电平",
+              "dataType": "INTEGER",
+              "required": true,
+              "unit": ""
+            }
+          ]
+        },
+        {
+          "capabilityName": "capability_2",
+          "displayName": "闭合",
+          "isAbort": false,
+          "parameters": [
+            {
+              "name": "parameter_1",
+              "displayName": "输出电平",
+              "dataType": "INTEGER",
+              "required": true,
+              "unit": ""
+            }
+          ]
+        }
+      ],
+      "attributes": [
+        {
+          "attributeName": "attribute_1",
+          "displayName": "闭合状态",
+          "dataType": "BOOLEAN",
+          "unit": ""
+        }
+      ],
+      "interfaces": [
+        {
+          "name": "Interface_workflow_in",
+          "direction": "IN",
+          "interfaceType": "WORKFLOW"
+        },
+        {
+          "name": "Interface_state_out",
+          "direction": "OUT",
+          "interfaceType": "STATE"
+        }
+      ],
+      "stateRegions": [
+        {
+          "regionName": "Main",
+          "regionType": "OPERATIONAL",
+          "states": [
+            "闭合",
+            "开启"
+          ]
+        }
+      ]
+    },
+    {
+      "deviceModelId": 46,
+      "deviceModelName": "气动矫正器模型",
+      "categoryName": "气动矫正器",
+      "capabilities": [
+        {
+          "capabilityName": "capability_1",
+          "displayName": "打开",
+          "isAbort": false,
+          "parameters": [
+            {
+              "name": "parameter_1",
+              "displayName": "开关电平",
+              "dataType": "INTEGER",
+              "required": true,
+              "unit": ""
+            }
+          ]
+        },
+        {
+          "capabilityName": "capability_2",
+          "displayName": "关闭",
+          "isAbort": false,
+          "parameters": [
+            {
+              "name": "parameter_1",
+              "displayName": "开关电平",
+              "dataType": "INTEGER",
+              "required": true,
+              "unit": ""
+            }
+          ]
+        }
+      ],
+      "attributes": [
+        {
+          "attributeName": "attribute_1",
+          "displayName": "开关状态",
+          "dataType": "BOOLEAN",
+          "unit": ""
+        }
+      ],
+      "interfaces": [
+        {
+          "name": "Interface_workflow_in",
+          "direction": "IN",
+          "interfaceType": "WORKFLOW"
+        },
+        {
+          "name": "Interface_state_out",
+          "direction": "OUT",
+          "interfaceType": "STATE"
+        }
+      ],
+      "stateRegions": [
+        {
+          "regionName": "Main",
+          "regionType": "OPERATIONAL",
+          "states": [
+            "打开",
+            "关闭"
+          ]
+        }
+      ]
+    },
+    {
+      "deviceModelId": 47,
+      "deviceModelName": "摄像头模型",
+      "categoryName": "摄像头",
+      "capabilities": [
+        {
+          "capabilityName": "capability_1",
+          "displayName": "检测气密连接器#1",
+          "isAbort": false,
+          "parameters": [
+            {
+              "name": "parameter_1",
+              "displayName": "编号",
+              "dataType": "INTEGER",
+              "required": true,
+              "unit": ""
+            }
+          ]
+        },
+        {
+          "capabilityName": "capability_2",
+          "displayName": "检测气密连接器#2",
+          "isAbort": false,
+          "parameters": [
+            {
+              "name": "parameter_1",
+              "displayName": "编号",
+              "dataType": "INTEGER",
+              "required": true,
+              "unit": ""
+            }
+          ]
+        },
+        {
+          "capabilityName": "capability_3",
+          "displayName": "检测气密连接器#3",
+          "isAbort": false,
+          "parameters": [
+            {
+              "name": "parameter_1",
+              "displayName": "编号",
+              "dataType": "INTEGER",
+              "required": true,
+              "unit": ""
+            }
+          ]
+        },
+        {
+          "capabilityName": "capability_4",
+          "displayName": "检测气密连接器#4",
+          "isAbort": false,
+          "parameters": [
+            {
+              "name": "parameter_1",
+              "displayName": "编号",
+              "dataType": "INTEGER",
+              "required": true,
+              "unit": ""
+            }
+          ]
+        }
+      ],
+      "attributes": [
+        {
+          "attributeName": "attribute_1",
+          "displayName": "气密连接器#1检测结果",
+          "dataType": "BOOLEAN",
+          "unit": ""
+        },
+        {
+          "attributeName": "attribute_2",
+          "displayName": "气密连接器#2检测结果",
+          "dataType": "BOOLEAN",
+          "unit": ""
+        },
+        {
+          "attributeName": "attribute_3",
+          "displayName": "气密连接器#3检测结果",
+          "dataType": "BOOLEAN",
+          "unit": ""
+        },
+        {
+          "attributeName": "attribute_4",
+          "displayName": "气密连接器#4检测结果",
+          "dataType": "BOOLEAN",
+          "unit": ""
+        }
+      ],
+      "interfaces": [
+        {
+          "name": "Interface_workflow_in",
+          "direction": "IN",
+          "interfaceType": "WORKFLOW"
+        },
+        {
+          "name": "Interface_state_out",
+          "direction": "OUT",
+          "interfaceType": "STATE"
+        }
+      ],
+      "stateRegions": [
+        {
+          "regionName": "新建分区",
+          "regionType": "OPERATIONAL",
+          "states": [
+            "IDLE"
+          ]
+        }
+      ]
+    }
+  ],
+  "workflows": [
+    {
+      "flowModelId": 99,
+      "flowModelName": "将1#通道气密连接器打开",
+      "status": "ACTIVE",
+      "version": 1,
+      "description": "使用机械臂与气密连接器将1#通道气密连接器打开（开盖）"
+    },
+    {
+      "flowModelId": 100,
+      "flowModelName": "将1#通道气密连接器放回",
+      "status": "ACTIVE",
+      "version": 1,
+      "description": "使用机械臂与气密连接器将1#通道气密连接器放回并闭合（盖盖）"
+    },
+    {
+      "flowModelId": 101,
+      "flowModelName": "拿取（1，1）石英管至最高点",
+      "status": "ACTIVE",
+      "version": 1,
+      "description": "使用机械臂从样品架（1，1）位拿取石英管并提升至最高点"
+    },
+    {
+      "flowModelId": 102,
+      "flowModelName": "将新拿取的石英管放入1#通道",
+      "status": "ACTIVE",
+      "version": 1,
+      "description": "使用机械臂将新拿取的石英管放入1#通道"
+    },
+    {
+      "flowModelId": 103,
+      "flowModelName": "拿取1#通道石英管至最高点",
+      "status": "ACTIVE",
+      "version": 1,
+      "description": "使用机械臂从1#通道拿取石英管并提升至最高点"
+    },
+    {
+      "flowModelId": 104,
+      "flowModelName": "将石英管放到（1，1）",
+      "status": "ACTIVE",
+      "version": 1,
+      "description": "使用机械臂将石英管放回样品架（1，1）位"
+    },
+    {
+      "flowModelId": 107,
+      "flowModelName": "取石英管到1#通道-盖盖-开盖-放回石英管到架子上",
+      "status": "ACTIVE",
+      "version": 1,
+      "description": "完整石英管取放演示流程：取（1，1）石英管→放入1#通道→盖盖→开盖→取出→放回（1，1）"
+    }
+  ]
+}

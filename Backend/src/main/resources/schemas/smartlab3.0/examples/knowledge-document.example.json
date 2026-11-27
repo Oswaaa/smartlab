@@ -1,0 +1,62 @@
+{
+  "schemaVersion": "3.0.0",
+  "metadata": {
+    "documentId": "example-knowledge",
+    "revision": 1,
+    "title": "演示 Adapter 知识索引",
+    "createdAt": "2026-11-08T18:00:00+08:00",
+    "createdBy": {
+      "kind": "AGENT",
+      "id": "example-agent"
+    }
+  },
+  "kind": "DERIVED_CAPABILITY",
+  "source": {
+    "sourceId": "example-driver-manual",
+    "kind": "ADAPTER_MANIFEST",
+    "uri": "urn:smartlab:example:heater-manifest",
+    "version": "demo-1",
+    "contentHash": "0e4674b26742f7d5eb0490cf10eff9566d062f3ec19ce08291f3fc8624ab2237",
+    "locator": "set_temperature"
+  },
+  "adapter": {
+    "adapterId": "example-heater",
+    "version": "demo-1",
+    "contentHash": "a62a20265c80f5ad11a71e1b148e727bd028a3c111a9effcf9f115640084e4e4"
+  },
+  "derivedDocument": {
+    "documentId": "example-capability",
+    "revision": 1,
+    "contentHash": "b2b7a74b8fdcff9ac2559028c50f0abf14a3461bc22a09a500e520ee9220a569"
+  },
+  "accessRoles": [
+    "lab-operator"
+  ],
+  "indexStatus": "READY",
+  "chunks": [
+    {
+      "chunkId": "chunk-1",
+      "text": "示例驱动提供 set_temperature(targetC)，温度单位 Cel。示例仅用于 schema 演示。",
+      "contentHash": "eb477a7e65845c4d297781d27a4ac13c07f2eac672348f3bbb943584234ac4dd",
+      "locator": "operations/set_temperature",
+      "operations": [
+        {
+          "adapter": {
+            "adapterId": "example-heater",
+            "version": "demo-1",
+            "contentHash": "a62a20265c80f5ad11a71e1b148e727bd028a3c111a9effcf9f115640084e4e4"
+          },
+          "commandName": "set_temperature"
+        }
+      ],
+      "embedding": {
+        "model": "example-embedding",
+        "modelVersion": "demo-1",
+        "dimensions": 3,
+        "vectorId": "vector-1",
+        "embeddedTextHash": "eb477a7e65845c4d297781d27a4ac13c07f2eac672348f3bbb943584234ac4dd",
+        "createdAt": "2026-11-08T18:00:00+08:00"
+      }
+    }
+  ]
+}

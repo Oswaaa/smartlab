@@ -1,0 +1,193 @@
+{
+  "schemaVersion": "3.0.0",
+  "metadata": {
+    "documentId": "example-capability",
+    "revision": 1,
+    "title": "演示加热器能力文档",
+    "createdAt": "2026-11-08T18:00:00+08:00",
+    "createdBy": {
+      "kind": "AGENT",
+      "id": "example-agent"
+    }
+  },
+  "adapter": {
+    "adapterId": "example-heater",
+    "version": "demo-1",
+    "contentHash": "a62a20265c80f5ad11a71e1b148e727bd028a3c111a9effcf9f115640084e4e4"
+  },
+  "description": "仅用于 schema 示例，不对应真实设备或安全参数。",
+  "sources": [
+    {
+      "sourceId": "example-driver-manual",
+      "kind": "ADAPTER_MANIFEST",
+      "uri": "urn:smartlab:example:heater-manifest",
+      "version": "demo-1",
+      "contentHash": "0e4674b26742f7d5eb0490cf10eff9566d062f3ec19ce08291f3fc8624ab2237",
+      "locator": "set_temperature"
+    }
+  ],
+  "documentStatus": "READY_FOR_REVIEW",
+  "operations": [
+    {
+      "commandName": "set_temperature",
+      "displayName": "设置目标温度",
+      "description": "示例驱动接收目标温度，并以事件报告执行结果。",
+      "effect": "CONTROL",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "targetC": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 60
+          }
+        },
+        "required": [
+          "targetC"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "null"
+      },
+      "parameterMetadata": [
+        {
+          "path": "/targetC",
+          "unit": "Cel",
+          "description": "示例目标温度，实际单位和限制需经核验。"
+        }
+      ],
+      "preconditions": [
+        {
+          "id": "online",
+          "description": "必须确认设备在线。",
+          "condition": {
+            "left": {
+              "kind": "CONTEXT",
+              "path": "/device/online"
+            },
+            "operator": "EQ",
+            "right": {
+              "kind": "LITERAL",
+              "value": true
+            }
+          }
+        }
+      ],
+      "expectedEffects": [
+        "设备开始执行温度调节"
+      ],
+      "successCriteria": [
+        {
+          "id": "temperature-reached",
+          "description": "示例验收条件：温度达到演示目标。真实实验需另行确定容差和稳定时间。",
+          "condition": {
+            "left": {
+              "kind": "OBSERVATION",
+              "deviceId": "example-heater-01",
+              "path": "/temperatureC",
+              "maxAgeMs": 2000
+            },
+            "operator": "GTE",
+            "right": {
+              "kind": "LITERAL",
+              "value": 40
+            }
+          }
+        }
+      ],
+      "completion": {
+        "kind": "EVENT",
+        "successEvents": [
+          "temperature_reached"
+        ],
+        "failureEvents": [
+          "command_failed"
+        ],
+        "description": "收到事件后仍需检查实时观测是否满足实验验收条件。"
+      },
+      "timeoutMs": 30000,
+      "retrySemantics": "UNKNOWN",
+      "cancellation": {
+        "supported": false,
+        "reason": "此最小示例未声明停止命令，不代表真实设备可以缺少停止机制。"
+      },
+      "sources": [
+        {
+          "sourceId": "example-driver-manual",
+          "kind": "ADAPTER_MANIFEST",
+          "uri": "urn:smartlab:example:heater-manifest",
+          "version": "demo-1",
+          "contentHash": "0e4674b26742f7d5eb0490cf10eff9566d062f3ec19ce08291f3fc8624ab2237",
+          "locator": "set_temperature"
+        }
+      ],
+      "hazards": [
+        "示例仅演示格式，不能直接用于真实加热实验。"
+      ]
+    }
+  ],
+  "telemetry": [
+    {
+      "name": "temperatureC",
+      "displayName": "温度",
+      "description": "当前示例测量值",
+      "valueSchema": {
+        "type": "number"
+      },
+      "unit": "Cel",
+      "sources": [
+        {
+          "sourceId": "example-driver-manual",
+          "kind": "ADAPTER_MANIFEST",
+          "uri": "urn:smartlab:example:heater-manifest",
+          "version": "demo-1",
+          "contentHash": "0e4674b26742f7d5eb0490cf10eff9566d062f3ec19ce08291f3fc8624ab2237",
+          "locator": "set_temperature"
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "name": "temperature_reached",
+      "description": "演示完成事件",
+      "payloadSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "sources": [
+        {
+          "sourceId": "example-driver-manual",
+          "kind": "ADAPTER_MANIFEST",
+          "uri": "urn:smartlab:example:heater-manifest",
+          "version": "demo-1",
+          "contentHash": "0e4674b26742f7d5eb0490cf10eff9566d062f3ec19ce08291f3fc8624ab2237",
+          "locator": "set_temperature"
+        }
+      ]
+    },
+    {
+      "name": "command_failed",
+      "description": "演示失败事件",
+      "payloadSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "sources": [
+        {
+          "sourceId": "example-driver-manual",
+          "kind": "ADAPTER_MANIFEST",
+          "uri": "urn:smartlab:example:heater-manifest",
+          "version": "demo-1",
+          "contentHash": "0e4674b26742f7d5eb0490cf10eff9566d062f3ec19ce08291f3fc8624ab2237",
+          "locator": "set_temperature"
+        }
+      ]
+    }
+  ]
+}

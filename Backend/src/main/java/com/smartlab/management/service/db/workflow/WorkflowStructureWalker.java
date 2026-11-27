@@ -78,6 +78,29 @@ public class WorkflowStructureWalker {
         return walk(rootId, compiled, interfaceConnections, tempsByModel, deadline);
     }
 
+    public WorkflowTriggerPathSimulator.DeviceProbeResult probeDeviceForSimulation(
+            Long flowModelId, WorkflowDefinitionCompiler.CompiledWorkflow compiled,
+            JsonNode interfaceConnections, long nodeIdRef, JsonNode node,
+            Map<Long, DeviceInstances> tempsByModel, Instant deadline) {
+        long rootId = flowModelId == null ? 0L : flowModelId;
+        Session session = new Session(tempsByModel == null ? Map.of() : tempsByModel, deadline,
+                rootId, compiled, interfaceConnections);
+        session.currentNode = compiled.nodeName(nodeIdRef);
+        try {
+            probeDevice(rootId, nodeIdRef, node, compiled, session);
+            return WorkflowTriggerPathSimulator.DeviceProbeResult.completed();
+        } catch (WalkStopped stopped) {
+            WorkflowIssue failure = session.issues.isEmpty() ? issue("SIM_DEVICE_PROBE_FAILED",
+                    String.valueOf(nodeIdRef), stopped.getMessage(), "检查临时设备状态机与 Adapter 模拟器")
+                    : session.issues.get(0);
+            if ("SIM_DEVICE_FAILED".equals(failure.code())) {
+                String commandState = failure.message().contains("ABORTED") ? "ABORTED" : "FAILED";
+                return WorkflowTriggerPathSimulator.DeviceProbeResult.commandState(commandState);
+            }
+            return WorkflowTriggerPathSimulator.DeviceProbeResult.failed(failure);
+        }
+    }
+
     private WalkResult walk(long rootFlowModelId, WorkflowDefinitionCompiler.CompiledWorkflow rootCompiled,
                               JsonNode rootConnections, Map<Long, DeviceInstances> tempsByModel, Instant deadline) {
         Session session = new Session(tempsByModel == null ? Map.of() : tempsByModel, deadline,

@@ -1,0 +1,283 @@
+{
+  "totalValidRecords": 20,
+  "byModelCondition": {
+    "deepseek-flash": {
+      "P-D": {
+        "n": 5,
+        "schemaValidRate": 40.0,
+        "staticValidRate": 20.0,
+        "modelExecutableRate": 20.0,
+        "taskPassRate": 20.0,
+        "normalN": 4,
+        "normalSchemaValidRate": 25.0,
+        "normalModelExecutableRate": 0.0,
+        "normalTaskPassRate": 0.0,
+        "negN": 1,
+        "negRejectionRate": 100.0,
+        "avgLlmCalls": 1.0,
+        "avgToolCalls": 0.0,
+        "avgRevisions": 0.0,
+        "avgPatchCalls": 0.0,
+        "avgPromptTokens": 8884.8,
+        "avgCompletionTokens": 1549.8,
+        "avgTotalTokens": 10434.6,
+        "avgCacheHitTokens": 0.0,
+        "cacheHitRate": 0.0,
+        "avgEffectiveTokens": 10434.6,
+        "avgElapsedSec": 4.37,
+        "errorCategoryCounts": {
+          "结构与拓扑错误": 3,
+          "能力与设备引用错误": 4,
+          "任务要求遗漏或语义偏差": 4,
+          "变量与属性映射错误": 1
+        }
+      },
+      "S-D": {
+        "n": 5,
+        "schemaValidRate": 100.0,
+        "staticValidRate": 100.0,
+        "modelExecutableRate": 100.0,
+        "taskPassRate": 100.0,
+        "normalN": 4,
+        "normalSchemaValidRate": 100.0,
+        "normalModelExecutableRate": 100.0,
+        "normalTaskPassRate": 100.0,
+        "negN": 1,
+        "negRejectionRate": 100.0,
+        "avgLlmCalls": 1.0,
+        "avgToolCalls": 0.0,
+        "avgRevisions": 0.0,
+        "avgPatchCalls": 0.0,
+        "avgPromptTokens": 13443.8,
+        "avgCompletionTokens": 1554.4,
+        "avgTotalTokens": 14998.2,
+        "avgCacheHitTokens": 0.0,
+        "cacheHitRate": 0.0,
+        "avgEffectiveTokens": 14998.2,
+        "avgElapsedSec": 5.14,
+        "errorCategoryCounts": {}
+      },
+      "S-T": {
+        "n": 5,
+        "schemaValidRate": 100.0,
+        "staticValidRate": 100.0,
+        "modelExecutableRate": 80.0,
+        "taskPassRate": 80.0,
+        "normalN": 4,
+        "normalSchemaValidRate": 100.0,
+        "normalModelExecutableRate": 75.0,
+        "normalTaskPassRate": 75.0,
+        "negN": 1,
+        "negRejectionRate": 100.0,
+        "avgLlmCalls": 1.8,
+        "avgToolCalls": 1.6,
+        "avgRevisions": 0.0,
+        "avgPatchCalls": 0.0,
+        "avgPromptTokens": 27142.0,
+        "avgCompletionTokens": 1425.4,
+        "avgTotalTokens": 28567.4,
+        "avgCacheHitTokens": 23936.0,
+        "cacheHitRate": 88.19,
+        "avgEffectiveTokens": 7025.2,
+        "avgElapsedSec": 5.81,
+        "errorCategoryCounts": {
+          "遍历与交互仿真错误": 1
+        }
+      },
+      "S-A": {
+        "n": 5,
+        "schemaValidRate": 100.0,
+        "staticValidRate": 100.0,
+        "modelExecutableRate": 100.0,
+        "taskPassRate": 100.0,
+        "normalN": 4,
+        "normalSchemaValidRate": 100.0,
+        "normalModelExecutableRate": 100.0,
+        "normalTaskPassRate": 100.0,
+        "negN": 1,
+        "negRejectionRate": 100.0,
+        "avgLlmCalls": 5.0,
+        "avgToolCalls": 6.2,
+        "avgRevisions": 0.4,
+        "avgPatchCalls": 0.4,
+        "avgPromptTokens": 60924.2,
+        "avgCompletionTokens": 1923.2,
+        "avgTotalTokens": 62847.4,
+        "avgCacheHitTokens": 52966.4,
+        "cacheHitRate": 86.94,
+        "avgEffectiveTokens": 15177.8,
+        "avgElapsedSec": 11.51,
+        "errorCategoryCounts": {}
+      }
+    },
+    "deepseek-v4-pro": {},
+    "qwen3.8-flash": {},
+    "hy4-flash": {},
+    "glm-5.3-flash": {}
+  },
+  "byCategory": {
+    "deepseek-flash": {
+      "P-D": {
+        "T1": {
+          "n": 1,
+          "schemaValidRate": 0.0,
+          "modelExecutableRate": 0.0,
+          "taskPassRate": 0.0
+        },
+        "T2": {
+          "n": 1,
+          "schemaValidRate": 0.0,
+          "modelExecutableRate": 0.0,
+          "taskPassRate": 0.0
+        },
+        "T3": {
+          "n": 1,
+          "schemaValidRate": 0.0,
+          "modelExecutableRate": 0.0,
+          "taskPassRate": 0.0
+        },
+        "T4": {
+          "n": 1,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 0.0,
+          "taskPassRate": 0.0
+        },
+        "T5": {
+          "n": 1,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        }
+      },
+      "S-D": {
+        "T1": {
+          "n": 1,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        },
+        "T2": {
+          "n": 1,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        },
+        "T3": {
+          "n": 1,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        },
+        "T4": {
+          "n": 1,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        },
+        "T5": {
+          "n": 1,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        }
+      },
+      "S-T": {
+        "T1": {
+          "n": 1,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        },
+        "T2": {
+          "n": 1,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        },
+        "T3": {
+          "n": 1,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 0.0,
+          "taskPassRate": 0.0
+        },
+        "T4": {
+          "n": 1,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        },
+        "T5": {
+          "n": 1,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        }
+      },
+      "S-A": {
+        "T1": {
+          "n": 1,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        },
+        "T2": {
+          "n": 1,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        },
+        "T3": {
+          "n": 1,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        },
+        "T4": {
+          "n": 1,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        },
+        "T5": {
+          "n": 1,
+          "schemaValidRate": 100.0,
+          "modelExecutableRate": 100.0,
+          "taskPassRate": 100.0
+        }
+      }
+    },
+    "deepseek-v4-pro": {},
+    "qwen3.8-flash": {},
+    "hy4-flash": {},
+    "glm-5.3-flash": {}
+  },
+  "agentRepair": {
+    "deepseek-flash": {
+      "n": 5,
+      "firstExecRate": 80.0,
+      "finalExecRate": 100.0,
+      "firstPassRate": 80.0,
+      "finalPassRate": 100.0,
+      "firstFailCount": 1,
+      "repairedPassCount": 1,
+      "stillFailCount": 0,
+      "newErrorIntroducedRuns": 0,
+      "firstErrorCounts": {
+        "变量与属性映射错误": 1,
+        "任务要求遗漏或语义偏差": 1
+      },
+      "finalErrorCounts": {},
+      "firstModelCheckErrors": 1,
+      "finalModelCheckErrors": 0,
+      "firstSemanticErrors": 1,
+      "finalSemanticErrors": 0
+    }
+  },
+  "caseT425": {
+    "deepseek-flash": {},
+    "deepseek-v4-pro": {},
+    "qwen3.8-flash": {},
+    "hy4-flash": {},
+    "glm-5.3-flash": {}
+  }
+}

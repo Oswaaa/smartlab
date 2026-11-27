@@ -79,7 +79,7 @@
               :instances="devices"
               :instance-components="instanceComponents"
               :retired="retired"
-              @refresh-snapshot="fetchSnapshot"
+              @refresh-snapshot="refreshSnapshot"
             />
           </div>
 
@@ -103,6 +103,7 @@ import InstanceControlTab from '../../device/components/deviceInstance/InstanceC
 import * as api from '../../device/components/deviceInstance/deviceInstanceApi'
 import { getModelName } from '../../device/components/deviceInstance/normalizers'
 import { useAuthStore } from '../../../stores/authStore'
+import { useDeviceSnapshotStore } from '../../../stores/deviceSnapshotStore'
 
 const props = defineProps<{
   modelValue: boolean
@@ -116,19 +117,24 @@ const emit = defineEmits<{
 }>()
 
 const authStore = useAuthStore()
+const deviceSnapshotStore = useDeviceSnapshotStore()
 
 const visible = computed({
   get: () => props.modelValue,
   set: (value: boolean) => emit('update:modelValue', value)
 })
 
-const snapshot = ref<any>(null)
-const lastSnapshotTime = ref('-')
+const snapshot = computed(() => deviceSnapshotStore.snapshotOf(props.instance?.instanceId))
+const lastSnapshotTime = computed(() => {
+  const timestamp = deviceSnapshotStore.updatedAtOf(props.instance?.instanceId)
+  return timestamp == null ? '-' : new Date(timestamp).toLocaleTimeString('zh-CN', { hour12: false })
+})
 const instanceComponents = ref<any[]>([])
 const clearingException = ref('')
 const consoleOpen = ref(false)
-let pollingTimer: any = null
+let releaseSnapshot: (() => void) | null = null
 let bodyOverflowBackup = ''
+let modalOpen = false
 
 const retired = computed(() => props.instance?.lifecycleStatus === 'RETIRED')
 const online = computed(() => {
@@ -146,35 +152,7 @@ const onKeydown = (event: KeyboardEvent) => {
   if (event.key === 'Escape') close()
 }
 
-const fetchSnapshot = async () => {
-  const id = props.instance?.instanceId
-  if (!id || !props.modelValue) return
-  try {
-    const data = await api.getSnapshot(id)
-    if (props.instance?.instanceId !== id || !props.modelValue) return
-    if (data?.success) {
-      snapshot.value = data.data || null
-      lastSnapshotTime.value = new Date().toLocaleTimeString('zh-CN', { hour12: false })
-    }
-  } catch {
-    if (props.instance?.instanceId !== id || !props.modelValue) return
-    snapshot.value = null
-  }
-}
-
-const stopPolling = () => {
-  if (pollingTimer) {
-    clearInterval(pollingTimer)
-    pollingTimer = null
-  }
-}
-
-const startPolling = () => {
-  stopPolling()
-  fetchSnapshot()
-  if (retired.value) return
-  pollingTimer = setInterval(fetchSnapshot, 1000)
-}
+const refreshSnapshot = () => deviceSnapshotStore.refresh(props.instance?.instanceId)
 
 const loadComponents = async () => {
   const id = props.instance?.instanceId
@@ -216,7 +194,7 @@ const clearExceptionState = async (stateName: string) => {
       return
     }
     ElMessage.success('异常已解除')
-    await fetchSnapshot()
+    await refreshSnapshot()
   } catch (error: any) {
     if (error !== 'cancel' && error !== 'close') {
       ElMessage.error(error?.response?.data?.message || error?.message || '解除异常失败')
@@ -227,31 +205,42 @@ const clearExceptionState = async (stateName: string) => {
 }
 
 watch(
-  () => props.modelValue,
-  open => {
-    if (open) {
-      consoleOpen.value = false
-      snapshot.value = null
-      lastSnapshotTime.value = '-'
+  () => [props.modelValue, props.instance?.instanceId] as const,
+  ([open, instanceId]) => {
+    releaseSnapshot?.()
+    releaseSnapshot = null
+    if (open && instanceId != null) {
+      if (!modalOpen) {
+        modalOpen = true
+        consoleOpen.value = false
+        bodyOverflowBackup = document.body.style.overflow
+        document.body.style.overflow = 'hidden'
+        window.addEventListener('keydown', onKeydown)
+      }
       instanceComponents.value = []
-      bodyOverflowBackup = document.body.style.overflow
-      document.body.style.overflow = 'hidden'
-      window.addEventListener('keydown', onKeydown)
       loadComponents()
-      startPolling()
+      if (retired.value) void refreshSnapshot()
+      else releaseSnapshot = deviceSnapshotStore.acquire(instanceId)
     } else {
-      stopPolling()
-      window.removeEventListener('keydown', onKeydown)
-      document.body.style.overflow = bodyOverflowBackup
+      instanceComponents.value = []
+      if (modalOpen) {
+        modalOpen = false
+        window.removeEventListener('keydown', onKeydown)
+        document.body.style.overflow = bodyOverflowBackup
+      }
     }
   },
   { immediate: true }
 )
 
 onUnmounted(() => {
-  stopPolling()
-  window.removeEventListener('keydown', onKeydown)
-  document.body.style.overflow = bodyOverflowBackup
+  releaseSnapshot?.()
+  releaseSnapshot = null
+  if (modalOpen) {
+    modalOpen = false
+    window.removeEventListener('keydown', onKeydown)
+    document.body.style.overflow = bodyOverflowBackup
+  }
 })
 </script>
 

@@ -1,5 +1,6 @@
 package com.smartlab.agent.operator;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.smartlab.agent.llm.LlmMessage;
 
 import java.time.Duration;
@@ -27,6 +28,7 @@ public final class OperatorSession {
     private final List<LlmMessage> messages = new ArrayList<>();
     private final TaskDraft taskDraft = new TaskDraft();
     private PendingAction pending;
+    private JsonNode currentWorkflowDraft;
 
     public OperatorSession(String id) {
         this.id = id;
@@ -115,6 +117,15 @@ public final class OperatorSession {
 
     public TaskDraft taskDraft() {
         return taskDraft;
+    }
+
+    public synchronized JsonNode currentWorkflowDraft() {
+        return currentWorkflowDraft;
+    }
+
+    public synchronized void setCurrentWorkflowDraft(JsonNode draft) {
+        this.currentWorkflowDraft = draft == null ? null : draft.deepCopy();
+        touch();
     }
 
     /**

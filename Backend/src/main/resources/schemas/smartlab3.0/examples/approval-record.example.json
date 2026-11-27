@@ -1,0 +1,18 @@
+{
+  "schemaVersion": "3.0.0",
+  "recordId": "approval-plan-1",
+  "targetKind": "EXPERIMENT_PLAN",
+  "target": {
+    "documentId": "example-plan",
+    "revision": 1,
+    "contentHash": "ad7131ed81fe6600c9f6da11df784687847820e34f92780569ab8a5d9f81f3e8"
+  },
+  "decision": "APPROVE",
+  "reviewer": {
+    "kind": "HUMAN",
+    "id": "example-reviewer"
+  },
+  "decidedAt": "2026-11-08T18:00:00+08:00",
+  "reason": "仅作格式演示；生产中必须由认证后的审核服务生成。",
+  "validUntil": "2026-11-08T19:00:00+08:00"
+}

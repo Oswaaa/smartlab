@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from core import SystemCommand
 from control import ControlImpl, back_pressure_addr
 
 
@@ -46,12 +47,13 @@ class PressureTravelTest(unittest.TestCase):
         self.step(0.5)
         self.ctrl.rs485.move.assert_not_called()
         self.assertIn(1, self.ctrl._pressure_targets)
-        self.assertEqual('PRESSURE_LIMIT_REACHED', self.events[-1].event_name)
-        self.assertEqual('MIN', self.events[-1].payload['boundary'])
+        self.assertEqual('MIN', self.ctrl._pressure_limits[1])
+        self.assertEqual([], self.events)
         self.step(0.5, 101)
-        self.assertEqual(1, len(self.events))
+        self.assertEqual([], self.events)
         self.step(1.5, 102)
         self.assertEqual(1, self.ctrl.rs485.move.call_args.args[1])
+        self.assertEqual([], self.events)
 
     def test_upper_and_lower_steps_are_clipped_and_reverse_is_allowed(self):
         travel = self.ctrl._valve_travel[1]
@@ -60,7 +62,8 @@ class PressureTravelTest(unittest.TestCase):
         self.assertEqual(10, self.ctrl.rs485.move.call_args.args[3])
         self.step(2.0, 103)
         self.assertEqual(1, self.ctrl.rs485.move.call_count)
-        self.assertEqual('MAX', self.events[-1].payload['boundary'])
+        self.assertEqual('MAX', self.ctrl._pressure_limits[1])
+        self.assertEqual([], self.events)
         self.step(0.5, 106)
         self.assertEqual(0, self.ctrl.rs485.move.call_args.args[1])
         travel.pending = None
@@ -94,8 +97,8 @@ class PressureTravelTest(unittest.TestCase):
                     self.now.return_value = 110
                 self.ctrl._pressure_step(1, 1.0)
                 self.assertNotIn(1, self.ctrl._pressure_targets)
-                self.assertEqual('PRESSURE_CONTROL_FAILED', self.events[-1].event_name)
-                self.assertEqual('PRESSURE_FEEDBACK_INVALID', self.events[-1].payload['reason'])
+                self.assertEqual('PRESSURE_FEEDBACK_INVALID', self.ctrl._pressure_failures[1][1])
+                self.assertEqual([], self.events)
         self.assertEqual(2, self.ctrl.rs485.stop.call_count)
         self.ctrl.rs485.move.assert_not_called()
 
@@ -228,7 +231,19 @@ class PressureTravelTest(unittest.TestCase):
         self.ctrl._pressure_step(1, 1.0)
         self.ctrl.rs485.stop.assert_called_once_with(1)
         self.assertNotIn(1, self.ctrl._pressure_targets)
-        self.assertEqual('PRESSURE_CONTROL_FAILED', self.events[-1].event_name)
+        self.assertEqual([], self.events)
+
+    def test_pressure_fault_is_reported_by_command_lifecycle_not_private_event(self):
+        command = SystemCommand("pressure-1", "Reactor1", "pressurize", {"index": 1, "targetPressure": 1.0}, 1)
+        watch = self.ctrl._pressurize(command.device_point, command.parameters)
+
+        self.ctrl._pressure_fault(1, "PRESSURE_FEEDBACK_INVALID")
+        self.assertEqual([], self.events)
+        self.ctrl._follow_hold(command.device_point, command.message_id, watch)
+
+        self.assertEqual(["COMMAND_FAILED"], [event.event_name for event in self.events])
+        self.assertEqual("pressure-1", self.events[0].message_id)
+        self.assertEqual("PRESSURE_FEEDBACK_INVALID", self.events[0].payload["reason"])
 
 
 class ProportionalPressureStepTest(unittest.TestCase):

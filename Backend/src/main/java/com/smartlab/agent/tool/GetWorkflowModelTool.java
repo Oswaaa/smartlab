@@ -25,7 +25,7 @@ public class GetWorkflowModelTool implements AgentTool {
 
     @Override
     public String description() {
-        return "按 flowModelId 查看已有流程的详细信息：描述、状态、版本，以及节点概览"
+        return "按 flowModelId（或批量 flowModelIds 数组）查看已有流程的详细信息：描述、状态、版本，以及节点概览"
                 + "（每个节点的类型、使用的设备及设备能力、子流程引用）。"
                 + "用于判断已有流程是否适合作为子流程引用。不返回完整连线和触发器定义。";
     }
@@ -35,18 +35,33 @@ public class GetWorkflowModelTool implements AgentTool {
         ObjectNode schema = JsonNodeSupport.objectNode();
         schema.put("type", "object");
         ObjectNode properties = schema.putObject("properties");
-        properties.putObject("flowModelId").put("type", "integer").put("description", "已有流程的 flowModelId");
-        ArrayNode required = schema.putArray("required");
-        required.add("flowModelId");
+        properties.putObject("flowModelId").put("type", "integer").put("description", "单个已有流程的 flowModelId");
+        ObjectNode batch = properties.putObject("flowModelIds");
+        batch.put("type", "array").put("description", "批量查询多个已有流程的 flowModelId 列表");
+        batch.putObject("items").put("type", "integer");
         return schema;
     }
 
     @Override
     public JsonNode execute(JsonNode arguments) {
-        long id = arguments == null ? 0 : arguments.path("flowModelId").asLong(0);
         ObjectNode result = JsonNodeSupport.objectNode();
+        JsonNode idsNode = arguments == null ? null : arguments.get("flowModelIds");
+        if (idsNode != null && idsNode.isArray() && !idsNode.isEmpty()) {
+            ArrayNode workflows = result.putArray("workflows");
+            ArrayNode missing = JsonNodeSupport.arrayNode();
+            for (JsonNode n : idsNode) {
+                long fid = n == null ? 0 : n.asLong(0);
+                if (fid <= 0) continue;
+                WorkflowDetailResponse detail = workflowService.getDefinition(fid);
+                if (detail != null) workflows.add(summarize(detail));
+                else missing.add(fid);
+            }
+            if (!missing.isEmpty()) result.set("missingFlowModelIds", missing);
+            return result;
+        }
+        long id = arguments == null ? 0 : arguments.path("flowModelId").asLong(0);
         if (id <= 0) {
-            result.put("error", "flowModelId 不能为空");
+            result.put("error", "flowModelId 或 flowModelIds 不能为空");
             return result;
         }
         WorkflowDetailResponse detail = workflowService.getDefinition(id);

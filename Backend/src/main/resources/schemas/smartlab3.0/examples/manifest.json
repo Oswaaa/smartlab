@@ -1,0 +1,10 @@
+{
+  "adapter-capability.example.json": "adapter-capability.schema.json",
+  "device-state-machine.example.json": "device-state-machine.schema.json",
+  "device-state-snapshot.example.json": "device-state-snapshot.schema.json",
+  "execution-policy.example.json": "execution-policy.schema.json",
+  "experiment-plan.example.json": "experiment-plan.schema.json",
+  "approval-record.example.json": "approval-record.schema.json",
+  "execution-event.example.json": "execution-event.schema.json",
+  "knowledge-document.example.json": "knowledge-document.schema.json"
+}

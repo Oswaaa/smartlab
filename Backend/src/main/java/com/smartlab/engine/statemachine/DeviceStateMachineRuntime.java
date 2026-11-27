@@ -16,6 +16,7 @@ final class DeviceStateMachineRuntime {
     private final ReentrantLock exceptionLock = new ReentrantLock();
     private CommandExecution normalExecution;
     private CommandExecution terminationExecution;
+    private volatile String currentCmdState;
 
     DeviceStateMachineRuntime(long deviceInstanceId) {
         this.deviceInstanceId = deviceInstanceId;
@@ -47,6 +48,14 @@ final class DeviceStateMachineRuntime {
 
     void terminationExecution(CommandExecution execution) {
         terminationExecution = execution;
+    }
+
+    String currentCmdState() {
+        return currentCmdState;
+    }
+
+    void currentCmdState(String currentCmdState) {
+        this.currentCmdState = currentCmdState;
     }
 
     CommandExecution findExecution(String messageId) {

@@ -1,0 +1,5853 @@
+[
+  {
+    "taskId": "T1-01",
+    "category": "T1",
+    "title": "电磁阀快速通气吹扫",
+    "prompt": "设计一个气路快速通气实验流程：先打开电磁阀，再关闭电磁阀。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          35,
+          "capability_1"
+        ],
+        [
+          35,
+          "capability_2"
+        ]
+      ],
+      "requiredParams": [],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:35:capability_1",
+          "dev:35:capability_2"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T1-02",
+    "category": "T1",
+    "title": "机械臂复位后电磁阀快速吹扫",
+    "prompt": "设计一个流程：先执行机械臂电机复位，然后打开电磁阀，随后关闭电磁阀以实现后半段管路快速通气。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          44,
+          "capability_8"
+        ],
+        [
+          35,
+          "capability_1"
+        ],
+        [
+          35,
+          "capability_2"
+        ]
+      ],
+      "requiredParams": [],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:44:capability_8",
+          "dev:35:capability_1"
+        ],
+        [
+          "dev:35:capability_1",
+          "dev:35:capability_2"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T1-03",
+    "category": "T1",
+    "title": "反应釜单段加热与停止",
+    "prompt": "设计一个流程：将反应釜加热至 120℃ 并加热 15 分钟，完成后停止加热。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          41,
+          "capability_1"
+        ],
+        [
+          41,
+          "capability_3"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 41,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 120.0,
+            "parameter_2": 15
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:41:capability_1",
+          "dev:41:capability_3"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T1-04",
+    "category": "T1",
+    "title": "反应釜加压与配气",
+    "prompt": "设计一个流程：先对反应釜加压至 1.2 MPa，再将气质流量计气体流量设为 40 ml/min。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          41,
+          "capability_2"
+        ],
+        [
+          38,
+          "capability_1"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 41,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 1.2
+          }
+        },
+        {
+          "dev": 38,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 40.0
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:41:capability_2",
+          "dev:38:capability_1"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T1-05",
+    "category": "T1",
+    "title": "气路开阀、配气与关阀",
+    "prompt": "设计一个气路控制流程：先打开电动阀，随后将气质流量计流量设为 60 ml/min，最后关闭电动阀。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          42,
+          "capability_1"
+        ],
+        [
+          38,
+          "capability_1"
+        ],
+        [
+          42,
+          "capability_2"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 38,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 60.0
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:42:capability_1",
+          "dev:38:capability_1"
+        ],
+        [
+          "dev:38:capability_1",
+          "dev:42:capability_2"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T1-06",
+    "category": "T1",
+    "title": "反应釜泄压流程",
+    "prompt": "设计一个后段泄压流程：先打开电磁阀，再将反应釜压力调节到 0 MPa 完成泄压。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          35,
+          "capability_1"
+        ],
+        [
+          41,
+          "capability_2"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 41,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 0.0
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:35:capability_1",
+          "dev:41:capability_2"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T1-07",
+    "category": "T1",
+    "title": "温控外设顺序预热",
+    "prompt": "设计一个顺序预热流程：依次将热阱目标温度设为 150℃，保温箱保温温度设为 80℃，色谱仪伴热控温设为 180℃。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          37,
+          "capability_1"
+        ],
+        [
+          39,
+          "capability_1"
+        ],
+        [
+          40,
+          "capability_1"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 37,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 150.0
+          }
+        },
+        {
+          "dev": 39,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 80.0
+          }
+        },
+        {
+          "dev": 40,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 180.0
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:37:capability_1",
+          "dev:39:capability_1"
+        ],
+        [
+          "dev:39:capability_1",
+          "dev:40:capability_1"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T1-08",
+    "category": "T1",
+    "title": "PLC 接管与通道使能",
+    "prompt": "设计一个流程：先由 PLC 控制模型获取控制权，再使能 1 号通道（控制模式设为 true），最后释放控制权。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          43,
+          "capability_1"
+        ],
+        [
+          43,
+          "capability_5"
+        ],
+        [
+          43,
+          "capability_2"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 43,
+          "cap": "capability_5",
+          "params": {
+            "parameter_1": 1,
+            "parameter_2": true
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:43:capability_1",
+          "dev:43:capability_5"
+        ],
+        [
+          "dev:43:capability_5",
+          "dev:43:capability_2"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T1-09",
+    "category": "T1",
+    "title": "气密连接器闭合与摄像头检测",
+    "prompt": "设计一个顺序流程：先以输出电平 1 闭合气密连接器，随后调用摄像头检测 1 号气密连接器（编号传 1）。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          45,
+          "capability_2"
+        ],
+        [
+          47,
+          "capability_1"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 45,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 1
+          }
+        },
+        {
+          "dev": 47,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 1
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:45:capability_2",
+          "dev:47:capability_1"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T1-10",
+    "category": "T1",
+    "title": "气动矫正器开合协同机械臂复位",
+    "prompt": "设计一个机械辅助准备流程：先以开关电平 1 打开气动矫正器，再执行机械臂复位，最后以开关电平 0 关闭气动矫正器。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          46,
+          "capability_1"
+        ],
+        [
+          44,
+          "capability_8"
+        ],
+        [
+          46,
+          "capability_2"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 46,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 1
+          }
+        },
+        {
+          "dev": 46,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 0
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:46:capability_1",
+          "dev:44:capability_8"
+        ],
+        [
+          "dev:44:capability_8",
+          "dev:46:capability_2"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T1-11",
+    "category": "T1",
+    "title": "反应釜加压、配气、加热标准段",
+    "prompt": "设计一个反应流程：先将反应釜加压至 1.5 MPa，再将气质流量计设为 50 ml/min，接着反应釜加热至 220℃ 持续 20 分钟。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          41,
+          "capability_2"
+        ],
+        [
+          38,
+          "capability_1"
+        ],
+        [
+          41,
+          "capability_1"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 41,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 1.5
+          }
+        },
+        {
+          "dev": 38,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 50.0
+          }
+        },
+        {
+          "dev": 41,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 220.0,
+            "parameter_2": 20
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:41:capability_2",
+          "dev:38:capability_1"
+        ],
+        [
+          "dev:38:capability_1",
+          "dev:41:capability_1"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T1-12",
+    "category": "T1",
+    "title": "双阀联动吹扫与流量设定",
+    "prompt": "设计一个管路吹扫流程：先打开电动阀，再打开电磁阀，接着设置气质流量计流量为 80 ml/min，最后依次关闭电磁阀和电动阀。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          42,
+          "capability_1"
+        ],
+        [
+          35,
+          "capability_1"
+        ],
+        [
+          38,
+          "capability_1"
+        ],
+        [
+          35,
+          "capability_2"
+        ],
+        [
+          42,
+          "capability_2"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 38,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 80.0
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:42:capability_1",
+          "dev:35:capability_1"
+        ],
+        [
+          "dev:35:capability_1",
+          "dev:38:capability_1"
+        ],
+        [
+          "dev:38:capability_1",
+          "dev:35:capability_2"
+        ],
+        [
+          "dev:35:capability_2",
+          "dev:42:capability_2"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T1-13",
+    "category": "T1",
+    "title": "预热伴热与反应釜加热协同",
+    "prompt": "设计一个高温催化实验流程：先将色谱仪伴热温度设为 200℃，再将热阱设为 180℃，之后反应釜加压至 0.8 MPa 并加热到 260℃ 持续 30 分钟。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          40,
+          "capability_1"
+        ],
+        [
+          37,
+          "capability_1"
+        ],
+        [
+          41,
+          "capability_2"
+        ],
+        [
+          41,
+          "capability_1"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 40,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 200.0
+          }
+        },
+        {
+          "dev": 37,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 180.0
+          }
+        },
+        {
+          "dev": 41,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 0.8
+          }
+        },
+        {
+          "dev": 41,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 260.0,
+            "parameter_2": 30
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:40:capability_1",
+          "dev:37:capability_1"
+        ],
+        [
+          "dev:37:capability_1",
+          "dev:41:capability_2"
+        ],
+        [
+          "dev:41:capability_2",
+          "dev:41:capability_1"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T1-14",
+    "category": "T1",
+    "title": "反应釜停热停压与关阀收尾",
+    "prompt": "设计一个反应安全收尾流程：先停止反应釜加热，再停止反应釜加压，接着将气质流量计调至 0 ml/min，最后关闭电动阀。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          41,
+          "capability_3"
+        ],
+        [
+          41,
+          "capability_5"
+        ],
+        [
+          38,
+          "capability_1"
+        ],
+        [
+          42,
+          "capability_2"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 38,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 0.0
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:41:capability_3",
+          "dev:41:capability_5"
+        ],
+        [
+          "dev:41:capability_5",
+          "dev:38:capability_1"
+        ],
+        [
+          "dev:38:capability_1",
+          "dev:42:capability_2"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T1-15",
+    "category": "T1",
+    "title": "反应主体全段顺序流程（不含石英管装卸）",
+    "prompt": "设计一个完整的反应釜气路与加热顺序流程：先执行机械臂复位，再打开电磁阀并关闭电磁阀实现后半段快速通气，接着反应釜加压至 1.0 MPa，设置气质流量计为 35 ml/min，然后反应釜加热至 200℃ 持续 25 分钟，完成后停止加热，再打开电磁阀并将反应釜压力调至 0 MPa 泄压。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          44,
+          "capability_8"
+        ],
+        [
+          35,
+          "capability_1"
+        ],
+        [
+          35,
+          "capability_2"
+        ],
+        [
+          41,
+          "capability_2"
+        ],
+        [
+          38,
+          "capability_1"
+        ],
+        [
+          41,
+          "capability_1"
+        ],
+        [
+          41,
+          "capability_3"
+        ],
+        [
+          35,
+          "capability_1"
+        ],
+        [
+          41,
+          "capability_2"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 41,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 1.0
+          }
+        },
+        {
+          "dev": 38,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 35.0
+          }
+        },
+        {
+          "dev": 41,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 200.0,
+            "parameter_2": 25
+          }
+        },
+        {
+          "dev": 41,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 0.0
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:44:capability_8",
+          "dev:35:capability_1"
+        ],
+        [
+          "dev:35:capability_2",
+          "dev:41:capability_2"
+        ],
+        [
+          "dev:41:capability_2",
+          "dev:38:capability_1"
+        ],
+        [
+          "dev:38:capability_1",
+          "dev:41:capability_1"
+        ],
+        [
+          "dev:41:capability_1",
+          "dev:41:capability_3"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T1-16",
+    "category": "T1",
+    "title": "机械臂夹具开合与复位",
+    "prompt": "设计一个机械臂自检流程：先机械臂复位，再以参数 1 打开夹具，随后以参数 1 关闭夹具。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          44,
+          "capability_8"
+        ],
+        [
+          44,
+          "capability_9"
+        ],
+        [
+          44,
+          "capability_10"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 44,
+          "cap": "capability_9",
+          "params": {
+            "parameter_1": 1
+          }
+        },
+        {
+          "dev": 44,
+          "cap": "capability_10",
+          "params": {
+            "parameter_1": 1
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:44:capability_8",
+          "dev:44:capability_9"
+        ],
+        [
+          "dev:44:capability_9",
+          "dev:44:capability_10"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T1-17",
+    "category": "T1",
+    "title": "四通道气密连接器顺序视觉巡检",
+    "prompt": "设计一个巡检流程：依次调用摄像头检测气密连接器#1（编号1）、气密连接器#2（编号2）、气密连接器#3（编号3）和气密连接器#4（编号4）。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          47,
+          "capability_1"
+        ],
+        [
+          47,
+          "capability_2"
+        ],
+        [
+          47,
+          "capability_3"
+        ],
+        [
+          47,
+          "capability_4"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 47,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 1
+          }
+        },
+        {
+          "dev": 47,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 2
+          }
+        },
+        {
+          "dev": 47,
+          "cap": "capability_3",
+          "params": {
+            "parameter_1": 3
+          }
+        },
+        {
+          "dev": 47,
+          "cap": "capability_4",
+          "params": {
+            "parameter_1": 4
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:47:capability_1",
+          "dev:47:capability_2"
+        ],
+        [
+          "dev:47:capability_2",
+          "dev:47:capability_3"
+        ],
+        [
+          "dev:47:capability_3",
+          "dev:47:capability_4"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T1-18",
+    "category": "T1",
+    "title": "保温箱与反应釜报警上限预置",
+    "prompt": "设计一个安全预置流程：先将保温箱报警温度设为 150℃，再将反应釜报警温度设为 350℃，然后启动保温箱保温至 90℃。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          39,
+          "capability_2"
+        ],
+        [
+          41,
+          "capability_4"
+        ],
+        [
+          39,
+          "capability_1"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 39,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 150.0
+          }
+        },
+        {
+          "dev": 41,
+          "cap": "capability_4",
+          "params": {
+            "parameter_1": 350.0
+          }
+        },
+        {
+          "dev": 39,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 90.0
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:39:capability_2",
+          "dev:41:capability_4"
+        ],
+        [
+          "dev:41:capability_4",
+          "dev:39:capability_1"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T1-19",
+    "category": "T1",
+    "title": "气密连接器打开与关闭循环",
+    "prompt": "设计一个连接器动作测试流程：先以电平 1 打开气密连接器，再以电平 1 闭合气密连接器，随后开启电动阀进行气路连通。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          45,
+          "capability_1"
+        ],
+        [
+          45,
+          "capability_2"
+        ],
+        [
+          42,
+          "capability_1"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 45,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 1
+          }
+        },
+        {
+          "dev": 45,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 1
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:45:capability_1",
+          "dev:45:capability_2"
+        ],
+        [
+          "dev:45:capability_2",
+          "dev:42:capability_1"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T1-20",
+    "category": "T1",
+    "title": "PLC 接管与报警消音控制",
+    "prompt": "设计一个 PLC 告警处理流程：先获取 PLC 控制权，再执行报警消音（参数设为 true），之后取消报警消音（参数设为 true），最后释放控制权。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          43,
+          "capability_1"
+        ],
+        [
+          43,
+          "capability_3"
+        ],
+        [
+          43,
+          "capability_4"
+        ],
+        [
+          43,
+          "capability_2"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 43,
+          "cap": "capability_3",
+          "params": {
+            "parameter_1": true
+          }
+        },
+        {
+          "dev": 43,
+          "cap": "capability_4",
+          "params": {
+            "parameter_1": true
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:43:capability_1",
+          "dev:43:capability_3"
+        ],
+        [
+          "dev:43:capability_3",
+          "dev:43:capability_4"
+        ],
+        [
+          "dev:43:capability_4",
+          "dev:43:capability_2"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T1-21",
+    "category": "T1",
+    "title": "热阱控温与气路配气协同",
+    "prompt": "设计一个流程：先设置热阱报警温度 260℃，再设置热阱目标温度 190℃，接着打开电磁阀并设置气质流量计流量为 25 ml/min。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          37,
+          "capability_2"
+        ],
+        [
+          37,
+          "capability_1"
+        ],
+        [
+          35,
+          "capability_1"
+        ],
+        [
+          38,
+          "capability_1"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 37,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 260.0
+          }
+        },
+        {
+          "dev": 37,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 190.0
+          }
+        },
+        {
+          "dev": 38,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 25.0
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:37:capability_2",
+          "dev:37:capability_1"
+        ],
+        [
+          "dev:37:capability_1",
+          "dev:35:capability_1"
+        ],
+        [
+          "dev:35:capability_1",
+          "dev:38:capability_1"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T1-22",
+    "category": "T1",
+    "title": "色谱仪伴热安全启动与气路通气",
+    "prompt": "设计一个色谱前处理流程：先设置色谱仪伴热报警温度 280℃，再设置伴热控温 210℃，随后打开电动阀并将气质流量计设为 45 ml/min。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          40,
+          "capability_2"
+        ],
+        [
+          40,
+          "capability_1"
+        ],
+        [
+          42,
+          "capability_1"
+        ],
+        [
+          38,
+          "capability_1"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 40,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 280.0
+          }
+        },
+        {
+          "dev": 40,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 210.0
+          }
+        },
+        {
+          "dev": 38,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 45.0
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:40:capability_2",
+          "dev:40:capability_1"
+        ],
+        [
+          "dev:40:capability_1",
+          "dev:42:capability_1"
+        ],
+        [
+          "dev:42:capability_1",
+          "dev:38:capability_1"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T1-23",
+    "category": "T1",
+    "title": "机械臂复位后气密闭合与气路吹扫",
+    "prompt": "设计一个装管后准备流程：先机械臂复位，再以电平 1 闭合气密连接器，接着打开电磁阀并关闭电磁阀快速通气，最后反应釜加压至 0.6 MPa。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          44,
+          "capability_8"
+        ],
+        [
+          45,
+          "capability_2"
+        ],
+        [
+          35,
+          "capability_1"
+        ],
+        [
+          35,
+          "capability_2"
+        ],
+        [
+          41,
+          "capability_2"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 45,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 1
+          }
+        },
+        {
+          "dev": 41,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 0.6
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:44:capability_8",
+          "dev:45:capability_2"
+        ],
+        [
+          "dev:45:capability_2",
+          "dev:35:capability_1"
+        ],
+        [
+          "dev:35:capability_1",
+          "dev:35:capability_2"
+        ],
+        [
+          "dev:35:capability_2",
+          "dev:41:capability_2"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T1-24",
+    "category": "T1",
+    "title": "机械臂急停与复位恢复",
+    "prompt": "设计一个紧急恢复流程：先触发机械臂急停，随后执行机械臂复位，再打开气动矫正器（开关电平 1）。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          44,
+          "capability_7"
+        ],
+        [
+          44,
+          "capability_8"
+        ],
+        [
+          46,
+          "capability_1"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 46,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 1
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:44:capability_7",
+          "dev:44:capability_8"
+        ],
+        [
+          "dev:44:capability_8",
+          "dev:46:capability_1"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T1-25",
+    "category": "T1",
+    "title": "PLC 接管驱动电动阀与反应釜加热",
+    "prompt": "设计一个流程：先获取 PLC 控制权并使能 2 号通道（控制模式 true），再打开电动阀，随后将反应釜加热至 160℃ 持续 12 分钟，最后停止加热。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          43,
+          "capability_1"
+        ],
+        [
+          43,
+          "capability_5"
+        ],
+        [
+          42,
+          "capability_1"
+        ],
+        [
+          41,
+          "capability_1"
+        ],
+        [
+          41,
+          "capability_3"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 43,
+          "cap": "capability_5",
+          "params": {
+            "parameter_1": 2,
+            "parameter_2": true
+          }
+        },
+        {
+          "dev": 41,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 160.0,
+            "parameter_2": 12
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:43:capability_1",
+          "dev:43:capability_5"
+        ],
+        [
+          "dev:43:capability_5",
+          "dev:42:capability_1"
+        ],
+        [
+          "dev:42:capability_1",
+          "dev:41:capability_1"
+        ],
+        [
+          "dev:41:capability_1",
+          "dev:41:capability_3"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T2-01",
+    "category": "T2",
+    "title": "反应釜两段程序升温",
+    "prompt": "设计一个反应釜两段程序升温流程：第一段加热到 100℃ 维持 10 分钟，第二段升温到 220℃ 维持 20 分钟（在同一个反应釜加热能力中配置多段参数）。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          41,
+          "capability_1"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 41,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 100.0,
+            "parameter_2": 10,
+            "parameter_3": 220.0,
+            "parameter_4": 20
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T2-02",
+    "category": "T2",
+    "title": "反应釜三段程序升温",
+    "prompt": "设计一个反应釜三段阶梯升温流程：第 1 段 80℃ 持续 5 分钟，第 2 段 160℃ 持续 15 分钟，第 3 段 300℃ 持续 30 分钟，完成后停止加热。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          41,
+          "capability_1"
+        ],
+        [
+          41,
+          "capability_3"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 41,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 80.0,
+            "parameter_2": 5,
+            "parameter_3": 160.0,
+            "parameter_4": 15,
+            "parameter_5": 300.0,
+            "parameter_6": 30
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:41:capability_1",
+          "dev:41:capability_3"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T2-03",
+    "category": "T2",
+    "title": "反应釜四段程序升温与报警预置",
+    "prompt": "设计一个流程：先将反应釜报警温度设为 420℃，再启动四段程序升温：100℃(10分钟)→180℃(15分钟)→260℃(20分钟)→350℃(25分钟)。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          41,
+          "capability_4"
+        ],
+        [
+          41,
+          "capability_1"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 41,
+          "cap": "capability_4",
+          "params": {
+            "parameter_1": 420.0
+          }
+        },
+        {
+          "dev": 41,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 100.0,
+            "parameter_2": 10,
+            "parameter_3": 180.0,
+            "parameter_4": 15,
+            "parameter_5": 260.0,
+            "parameter_6": 20,
+            "parameter_7": 350.0,
+            "parameter_8": 25
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:41:capability_4",
+          "dev:41:capability_1"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T2-04",
+    "category": "T2",
+    "title": "反应釜五段程序升温",
+    "prompt": "设计一个反应釜五段程序升温流程：50℃(5分钟)、120℃(10分钟)、200℃(15分钟)、280℃(20分钟)、320℃(30分钟)。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          41,
+          "capability_1"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 41,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 50.0,
+            "parameter_2": 5,
+            "parameter_3": 120.0,
+            "parameter_4": 10,
+            "parameter_5": 200.0,
+            "parameter_6": 15,
+            "parameter_7": 280.0,
+            "parameter_8": 20,
+            "parameter_9": 320.0,
+            "parameter_10": 30
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T2-05",
+    "category": "T2",
+    "title": "反应釜两段升温加压配气",
+    "prompt": "设计一个催化加氢流程：反应釜先设报警温度 380℃、加压至 2.0 MPa，气质流量计设为 75.5 ml/min，再执行两段升温：150℃ 持续 10 分钟、310℃ 持续 40 分钟。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          41,
+          "capability_4"
+        ],
+        [
+          41,
+          "capability_2"
+        ],
+        [
+          38,
+          "capability_1"
+        ],
+        [
+          41,
+          "capability_1"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 41,
+          "cap": "capability_4",
+          "params": {
+            "parameter_1": 380.0
+          }
+        },
+        {
+          "dev": 41,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 2.0
+          }
+        },
+        {
+          "dev": 38,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 75.5
+          }
+        },
+        {
+          "dev": 41,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 150.0,
+            "parameter_2": 10,
+            "parameter_3": 310.0,
+            "parameter_4": 40
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:41:capability_2",
+          "dev:38:capability_1"
+        ],
+        [
+          "dev:38:capability_1",
+          "dev:41:capability_1"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T2-06",
+    "category": "T2",
+    "title": "机械臂三轴精确定位移动",
+    "prompt": "设计一个机械臂定位流程：先复位，再依次将左右轴（目标轴 1）移动到脉冲位置 12000，前后轴（目标轴 2）移动到脉冲位置 8500，上下轴（目标轴 3）移动到脉冲位置 4200。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          44,
+          "capability_8"
+        ],
+        [
+          44,
+          "capability_3"
+        ],
+        [
+          44,
+          "capability_2"
+        ],
+        [
+          44,
+          "capability_1"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 44,
+          "cap": "capability_3",
+          "params": {
+            "parameter_1": 1,
+            "parameter_2": 12000
+          }
+        },
+        {
+          "dev": 44,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 2,
+            "parameter_2": 8500
+          }
+        },
+        {
+          "dev": 44,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 3,
+            "parameter_2": 4200
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:44:capability_8",
+          "dev:44:capability_3"
+        ],
+        [
+          "dev:44:capability_3",
+          "dev:44:capability_2"
+        ],
+        [
+          "dev:44:capability_2",
+          "dev:44:capability_1"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T2-07",
+    "category": "T2",
+    "title": "机械臂抓取与提升自定义序列",
+    "prompt": "设计一个抓取流程：机械臂先打开夹具（参数 1），上下移动到目标轴 3 脉冲 6000，关闭夹具（参数 1），再上下移动到目标轴 3 脉冲 500。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          44,
+          "capability_9"
+        ],
+        [
+          44,
+          "capability_1"
+        ],
+        [
+          44,
+          "capability_10"
+        ],
+        [
+          44,
+          "capability_1"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 44,
+          "cap": "capability_9",
+          "params": {
+            "parameter_1": 1
+          }
+        },
+        {
+          "dev": 44,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 3,
+            "parameter_2": 6000
+          }
+        },
+        {
+          "dev": 44,
+          "cap": "capability_10",
+          "params": {
+            "parameter_1": 1
+          }
+        },
+        {
+          "dev": 44,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 3,
+            "parameter_2": 500
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:44:capability_9",
+          "dev:44:capability_1"
+        ],
+        [
+          "dev:44:capability_1",
+          "dev:44:capability_10"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T2-08",
+    "category": "T2",
+    "title": "机械臂三轴点动微调",
+    "prompt": "设计一个机械臂微调流程：先左右点动（目标轴 1，方向 1），再前后点动（目标轴 2，方向 -1），最后上下点动（目标轴 3，方向 1）。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          44,
+          "capability_6"
+        ],
+        [
+          44,
+          "capability_5"
+        ],
+        [
+          44,
+          "capability_4"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 44,
+          "cap": "capability_6",
+          "params": {
+            "parameter_1": 1,
+            "parameter_2": 1
+          }
+        },
+        {
+          "dev": 44,
+          "cap": "capability_5",
+          "params": {
+            "parameter_1": 2,
+            "parameter_2": -1
+          }
+        },
+        {
+          "dev": 44,
+          "cap": "capability_4",
+          "params": {
+            "parameter_1": 3,
+            "parameter_2": 1
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:44:capability_6",
+          "dev:44:capability_5"
+        ],
+        [
+          "dev:44:capability_5",
+          "dev:44:capability_4"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T2-09",
+    "category": "T2",
+    "title": "PLC 多通道使能与关闭",
+    "prompt": "设计一个 PLC 通道切换流程：获取控制权后，依次使能通道 1（true）、使能通道 3（true）、关闭通道 5（false），最后释放控制权。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          43,
+          "capability_1"
+        ],
+        [
+          43,
+          "capability_5"
+        ],
+        [
+          43,
+          "capability_5"
+        ],
+        [
+          43,
+          "capability_5"
+        ],
+        [
+          43,
+          "capability_2"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 43,
+          "cap": "capability_5",
+          "params": {
+            "parameter_1": 1,
+            "parameter_2": true
+          }
+        },
+        {
+          "dev": 43,
+          "cap": "capability_5",
+          "params": {
+            "parameter_1": 3,
+            "parameter_2": true
+          }
+        },
+        {
+          "dev": 43,
+          "cap": "capability_5",
+          "params": {
+            "parameter_1": 5,
+            "parameter_2": false
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:43:capability_1",
+          "dev:43:capability_5"
+        ],
+        [
+          "dev:43:capability_5",
+          "dev:43:capability_2"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T2-10",
+    "category": "T2",
+    "title": "PLC 通道使能与报警消音联动",
+    "prompt": "设计一个流程：获取 PLC 控制权，打开报警消音（true），使能通道 4（true），再取消报警消音（true）。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          43,
+          "capability_1"
+        ],
+        [
+          43,
+          "capability_3"
+        ],
+        [
+          43,
+          "capability_5"
+        ],
+        [
+          43,
+          "capability_4"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 43,
+          "cap": "capability_3",
+          "params": {
+            "parameter_1": true
+          }
+        },
+        {
+          "dev": 43,
+          "cap": "capability_5",
+          "params": {
+            "parameter_1": 4,
+            "parameter_2": true
+          }
+        },
+        {
+          "dev": 43,
+          "cap": "capability_4",
+          "params": {
+            "parameter_1": true
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:43:capability_1",
+          "dev:43:capability_3"
+        ],
+        [
+          "dev:43:capability_3",
+          "dev:43:capability_5"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T2-11",
+    "category": "T2",
+    "title": "三台温控设备的报警上限与目标温度全配置",
+    "prompt": "设计一个流程：分别将热阱报警温度设为 280℃、目标温度设为 210.5℃；将保温箱报警温度设为 140℃、保温温度设为 85.5℃；将色谱仪伴热报警温度设为 300℃、伴热控温设为 240.0℃。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          37,
+          "capability_2"
+        ],
+        [
+          37,
+          "capability_1"
+        ],
+        [
+          39,
+          "capability_2"
+        ],
+        [
+          39,
+          "capability_1"
+        ],
+        [
+          40,
+          "capability_2"
+        ],
+        [
+          40,
+          "capability_1"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 37,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 280.0
+          }
+        },
+        {
+          "dev": 37,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 210.5
+          }
+        },
+        {
+          "dev": 39,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 140.0
+          }
+        },
+        {
+          "dev": 39,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 85.5
+          }
+        },
+        {
+          "dev": 40,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 300.0
+          }
+        },
+        {
+          "dev": 40,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 240.0
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T2-12",
+    "category": "T2",
+    "title": "阶梯气流量调节",
+    "prompt": "设计一个变流量吹扫流程：先打开电磁阀，然后依次将气质流量计设为 20.0 ml/min、55.5 ml/min、100.0 ml/min，最后将流量归零（0.0 ml/min）并关闭电磁阀。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          35,
+          "capability_1"
+        ],
+        [
+          38,
+          "capability_1"
+        ],
+        [
+          38,
+          "capability_1"
+        ],
+        [
+          38,
+          "capability_1"
+        ],
+        [
+          38,
+          "capability_1"
+        ],
+        [
+          35,
+          "capability_2"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 38,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 20.0
+          }
+        },
+        {
+          "dev": 38,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 55.5
+          }
+        },
+        {
+          "dev": 38,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 100.0
+          }
+        },
+        {
+          "dev": 38,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 0.0
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:35:capability_1",
+          "dev:38:capability_1"
+        ],
+        [
+          "dev:38:capability_1",
+          "dev:35:capability_2"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T2-13",
+    "category": "T2",
+    "title": "反应釜分段升压与降压测试",
+    "prompt": "设计一个反应釜耐压测试流程：依次加压至 0.5 MPa、1.5 MPa、2.5 MPa，随后降压调至 0.0 MPa 并停止加压。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          41,
+          "capability_2"
+        ],
+        [
+          41,
+          "capability_2"
+        ],
+        [
+          41,
+          "capability_2"
+        ],
+        [
+          41,
+          "capability_2"
+        ],
+        [
+          41,
+          "capability_5"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 41,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 0.5
+          }
+        },
+        {
+          "dev": 41,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 1.5
+          }
+        },
+        {
+          "dev": 41,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 2.5
+          }
+        },
+        {
+          "dev": 41,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 0.0
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:41:capability_2",
+          "dev:41:capability_5"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T2-14",
+    "category": "T2",
+    "title": "反应釜三段降温/恒温曲线",
+    "prompt": "设计一个程序控温流程：反应釜以三段参数运行：第 1 段 250℃ 持续 15 分钟，第 2 段 180℃ 持续 10 分钟，第 3 段 90℃ 持续 8 分钟。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          41,
+          "capability_1"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 41,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 250.0,
+            "parameter_2": 15,
+            "parameter_3": 180.0,
+            "parameter_4": 10,
+            "parameter_5": 90.0,
+            "parameter_6": 8
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T2-15",
+    "category": "T2",
+    "title": "气密连接器与气动矫正器交替电平控制",
+    "prompt": "设计一个工装校准流程：以开关电平 1 打开气动矫正器，以输出电平 1 打开气密连接器，再以输出电平 0 闭合气密连接器，最后以开关电平 0 关闭气动矫正器。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          46,
+          "capability_1"
+        ],
+        [
+          45,
+          "capability_1"
+        ],
+        [
+          45,
+          "capability_2"
+        ],
+        [
+          46,
+          "capability_2"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 46,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 1
+          }
+        },
+        {
+          "dev": 45,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 1
+          }
+        },
+        {
+          "dev": 45,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 0
+          }
+        },
+        {
+          "dev": 46,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 0
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:46:capability_1",
+          "dev:45:capability_1"
+        ],
+        [
+          "dev:45:capability_1",
+          "dev:45:capability_2"
+        ],
+        [
+          "dev:45:capability_2",
+          "dev:46:capability_2"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T2-16",
+    "category": "T2",
+    "title": "反应釜低温预处理与高温活化两段升温",
+    "prompt": "设计一个催化剂活化流程：先开电动阀，设气质流量计 30 ml/min，反应釜设报警温度 450℃ 后执行两段升温：120℃ 持续 30 分钟、400℃ 持续 60 分钟。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          42,
+          "capability_1"
+        ],
+        [
+          38,
+          "capability_1"
+        ],
+        [
+          41,
+          "capability_4"
+        ],
+        [
+          41,
+          "capability_1"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 38,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 30.0
+          }
+        },
+        {
+          "dev": 41,
+          "cap": "capability_4",
+          "params": {
+            "parameter_1": 450.0
+          }
+        },
+        {
+          "dev": 41,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 120.0,
+            "parameter_2": 30,
+            "parameter_3": 400.0,
+            "parameter_4": 60
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:42:capability_1",
+          "dev:38:capability_1"
+        ],
+        [
+          "dev:41:capability_4",
+          "dev:41:capability_1"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T2-17",
+    "category": "T2",
+    "title": "机械臂精准对接摄像头检测",
+    "prompt": "设计一个对接检测流程：机械臂左右轴（轴 1）移动到 5000、前后轴（轴 2）移动到 3000，闭合气密连接器（电平 1），然后摄像头检测气密连接器#2（编号 2）。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          44,
+          "capability_3"
+        ],
+        [
+          44,
+          "capability_2"
+        ],
+        [
+          45,
+          "capability_2"
+        ],
+        [
+          47,
+          "capability_2"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 44,
+          "cap": "capability_3",
+          "params": {
+            "parameter_1": 1,
+            "parameter_2": 5000
+          }
+        },
+        {
+          "dev": 44,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 2,
+            "parameter_2": 3000
+          }
+        },
+        {
+          "dev": 45,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 1
+          }
+        },
+        {
+          "dev": 47,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 2
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:44:capability_3",
+          "dev:44:capability_2"
+        ],
+        [
+          "dev:45:capability_2",
+          "dev:47:capability_2"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T2-18",
+    "category": "T2",
+    "title": "高压高温多段加氢反应",
+    "prompt": "设计一个高压反应流程：机械臂复位，开电磁阀再关电磁阀，反应釜加压至 3.2 MPa、气质流量计设为 120 ml/min，反应釜执行三段升温：110℃(10分钟)、210℃(20分钟)、290℃(45分钟)。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          44,
+          "capability_8"
+        ],
+        [
+          35,
+          "capability_1"
+        ],
+        [
+          35,
+          "capability_2"
+        ],
+        [
+          41,
+          "capability_2"
+        ],
+        [
+          38,
+          "capability_1"
+        ],
+        [
+          41,
+          "capability_1"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 41,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 3.2
+          }
+        },
+        {
+          "dev": 38,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 120.0
+          }
+        },
+        {
+          "dev": 41,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 110.0,
+            "parameter_2": 10,
+            "parameter_3": 210.0,
+            "parameter_4": 20,
+            "parameter_5": 290.0,
+            "parameter_6": 45
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:44:capability_8",
+          "dev:35:capability_1"
+        ],
+        [
+          "dev:41:capability_2",
+          "dev:38:capability_1"
+        ],
+        [
+          "dev:38:capability_1",
+          "dev:41:capability_1"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T2-19",
+    "category": "T2",
+    "title": "PLC 全通道使能与温控初始化",
+    "prompt": "设计一个初始化流程：获取 PLC 控制权后依次使能通道 1（true）和通道 2（true），将热阱目标温度设为 135.5℃、保温箱设为 65.0℃。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          43,
+          "capability_1"
+        ],
+        [
+          43,
+          "capability_5"
+        ],
+        [
+          43,
+          "capability_5"
+        ],
+        [
+          37,
+          "capability_1"
+        ],
+        [
+          39,
+          "capability_1"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 43,
+          "cap": "capability_5",
+          "params": {
+            "parameter_1": 1,
+            "parameter_2": true
+          }
+        },
+        {
+          "dev": 43,
+          "cap": "capability_5",
+          "params": {
+            "parameter_1": 2,
+            "parameter_2": true
+          }
+        },
+        {
+          "dev": 37,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 135.5
+          }
+        },
+        {
+          "dev": 39,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 65.0
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:43:capability_1",
+          "dev:43:capability_5"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T2-20",
+    "category": "T2",
+    "title": "反应釜小数值微压与精细温度参数",
+    "prompt": "设计一个精细控温控压流程：反应釜加压至 0.25 MPa，气质流量计设为 12.5 ml/min，反应釜两段升温：65.5℃ 持续 8 分钟、95.5℃ 持续 12 分钟，结束后停止加热并停止加压。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          41,
+          "capability_2"
+        ],
+        [
+          38,
+          "capability_1"
+        ],
+        [
+          41,
+          "capability_1"
+        ],
+        [
+          41,
+          "capability_3"
+        ],
+        [
+          41,
+          "capability_5"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 41,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 0.25
+          }
+        },
+        {
+          "dev": 38,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 12.5
+          }
+        },
+        {
+          "dev": 41,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 65.5,
+            "parameter_2": 8,
+            "parameter_3": 95.5,
+            "parameter_4": 12
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:41:capability_2",
+          "dev:41:capability_1"
+        ],
+        [
+          "dev:41:capability_1",
+          "dev:41:capability_3"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T3-01",
+    "category": "T3",
+    "title": "反应釜冷却至常温后开阀泄压",
+    "prompt": "设计一个带温度判断的泄压流程：反应釜先停止加热，并将反应釜当前温度通过数据端口传给分支节点；若温度 <= 30℃，则打开电磁阀并将反应釜压力调至 0 MPa；若温度 > 30℃，则直接结束（或等待后再处理）。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          41,
+          "capability_3"
+        ],
+        [
+          35,
+          "capability_1"
+        ],
+        [
+          41,
+          "capability_2"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 41,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 0.0
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:41:capability_3",
+          "dev:35:capability_1"
+        ],
+        [
+          "dev:35:capability_1",
+          "dev:41:capability_2"
+        ]
+      ],
+      "requiredAttrMappings": [
+        [
+          41,
+          "attribute_1"
+        ]
+      ],
+      "requiredStateMappings": [],
+      "requirePortConnection": true,
+      "requireBranch": true,
+      "branchThresholds": [
+        30.0
+      ],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T3-02",
+    "category": "T3",
+    "title": "反应釜加热温度达标判断",
+    "prompt": "设计一个流程：反应釜加热至 200℃ 持续 15 分钟，将反应釜当前温度经数据端口传给分支节点；若温度 >= 195℃，则将气质流量计设为 50 ml/min；否则停止加热。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          41,
+          "capability_1"
+        ],
+        [
+          38,
+          "capability_1"
+        ],
+        [
+          41,
+          "capability_3"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 41,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 200.0,
+            "parameter_2": 15
+          }
+        },
+        {
+          "dev": 38,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 50.0
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:41:capability_1",
+          "dev:38:capability_1"
+        ]
+      ],
+      "requiredAttrMappings": [
+        [
+          41,
+          "attribute_1"
+        ]
+      ],
+      "requiredStateMappings": [],
+      "requirePortConnection": true,
+      "requireBranch": true,
+      "branchThresholds": [
+        195.0
+      ],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T3-03",
+    "category": "T3",
+    "title": "反应釜压力达标后再开启配气与加热",
+    "prompt": "设计一个压力判断流程：反应釜加压至 1.5 MPa，将反应釜当前压力通过数据端口传给分支节点；若压力 >= 1.4 MPa，则设置气质流量计为 40 ml/min；若压力 < 1.4 MPa，则停止加压。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          41,
+          "capability_2"
+        ],
+        [
+          38,
+          "capability_1"
+        ],
+        [
+          41,
+          "capability_5"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 41,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 1.5
+          }
+        },
+        {
+          "dev": 38,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 40.0
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:41:capability_2",
+          "dev:38:capability_1"
+        ]
+      ],
+      "requiredAttrMappings": [
+        [
+          41,
+          "attribute_2"
+        ]
+      ],
+      "requiredStateMappings": [],
+      "requirePortConnection": true,
+      "requireBranch": true,
+      "branchThresholds": [
+        1.4
+      ],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T3-04",
+    "category": "T3",
+    "title": "泄压压力归零确认分支",
+    "prompt": "设计一个安全泄压确认流程：反应釜调压至 0 MPa，将反应釜当前压力经数据端口传给分支节点；若压力 <= 0.05 MPa，则以电平 1 打开气密连接器；否则再次打开电磁阀泄压。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          41,
+          "capability_2"
+        ],
+        [
+          45,
+          "capability_1"
+        ],
+        [
+          35,
+          "capability_1"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 41,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 0.0
+          }
+        },
+        {
+          "dev": 45,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 1
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [],
+      "requiredAttrMappings": [
+        [
+          41,
+          "attribute_2"
+        ]
+      ],
+      "requiredStateMappings": [],
+      "requirePortConnection": true,
+      "requireBranch": true,
+      "branchThresholds": [
+        0.05
+      ],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T3-05",
+    "category": "T3",
+    "title": "气质流量计流量达标分流",
+    "prompt": "设计一个流量检测分支流程：设置气质流量计流量为 60 ml/min，将实际气体流量经数据端口传给分支节点；若流量 >= 55 ml/min，则启动反应釜加热至 180℃ 持续 20 分钟；若流量 < 55 ml/min，则关闭电磁阀。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          38,
+          "capability_1"
+        ],
+        [
+          41,
+          "capability_1"
+        ],
+        [
+          35,
+          "capability_2"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 38,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 60.0
+          }
+        },
+        {
+          "dev": 41,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 180.0,
+            "parameter_2": 20
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [],
+      "requiredAttrMappings": [
+        [
+          38,
+          "attribute_1"
+        ]
+      ],
+      "requiredStateMappings": [],
+      "requirePortConnection": true,
+      "requireBranch": true,
+      "branchThresholds": [
+        55.0
+      ],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T3-06",
+    "category": "T3",
+    "title": "热阱温度达标后开启伴热",
+    "prompt": "设计一个热阱控温分支流程：设置热阱目标温度 160℃，将热阱当前温度通过数据端口传给分支节点；若温度 >= 155℃，则设置色谱仪伴热温度为 200℃；否则将热阱报警温度调至 220℃。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          37,
+          "capability_1"
+        ],
+        [
+          40,
+          "capability_1"
+        ],
+        [
+          37,
+          "capability_2"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 37,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 160.0
+          }
+        },
+        {
+          "dev": 40,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 200.0
+          }
+        },
+        {
+          "dev": 37,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 220.0
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [],
+      "requiredAttrMappings": [
+        [
+          37,
+          "attribute_1"
+        ]
+      ],
+      "requiredStateMappings": [],
+      "requirePortConnection": true,
+      "requireBranch": true,
+      "branchThresholds": [
+        155.0
+      ],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T3-07",
+    "category": "T3",
+    "title": "保温箱温度区间判断",
+    "prompt": "设计一个保温监测流程：设置保温箱保温温度 80℃，将保温箱当前温度经数据端口传给分支节点；若温度 >= 75℃，则打开电动阀；若温度 < 75℃，则关闭电动阀。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          39,
+          "capability_1"
+        ],
+        [
+          42,
+          "capability_1"
+        ],
+        [
+          42,
+          "capability_2"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 39,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 80.0
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [],
+      "requiredAttrMappings": [
+        [
+          39,
+          "attribute_1"
+        ]
+      ],
+      "requiredStateMappings": [],
+      "requirePortConnection": true,
+      "requireBranch": true,
+      "branchThresholds": [
+        75.0
+      ],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T3-08",
+    "category": "T3",
+    "title": "色谱仪伴热温度达标开启分析气路",
+    "prompt": "设计一个伴热判断流程：设置色谱仪伴热控温 220℃，将其当前温度通过数据端口传给分支节点；若温度 >= 215℃，则打开电磁阀并设气质流量计为 30 ml/min；否则关闭电磁阀。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          40,
+          "capability_1"
+        ],
+        [
+          35,
+          "capability_1"
+        ],
+        [
+          38,
+          "capability_1"
+        ],
+        [
+          35,
+          "capability_2"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 40,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 220.0
+          }
+        },
+        {
+          "dev": 38,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 30.0
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [],
+      "requiredAttrMappings": [
+        [
+          40,
+          "attribute_1"
+        ]
+      ],
+      "requiredStateMappings": [],
+      "requirePortConnection": true,
+      "requireBranch": true,
+      "branchThresholds": [
+        215.0
+      ],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T3-09",
+    "category": "T3",
+    "title": "摄像头检测 1# 气密连接器布尔分支",
+    "prompt": "设计一个视觉质检流程：调用摄像头检测气密连接器#1（编号 1），将检测结果（BOOLEAN）经数据端口传给分支节点；若结果为 true，则打开电磁阀进行通气；若结果为 false，则以电平 1 重新闭合气密连接器。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          47,
+          "capability_1"
+        ],
+        [
+          35,
+          "capability_1"
+        ],
+        [
+          45,
+          "capability_2"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 47,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 1
+          }
+        },
+        {
+          "dev": 45,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 1
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [],
+      "requiredAttrMappings": [
+        [
+          47,
+          "attribute_1"
+        ]
+      ],
+      "requiredStateMappings": [],
+      "requirePortConnection": true,
+      "requireBranch": true,
+      "branchThresholds": [
+        true,
+        false
+      ],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T3-10",
+    "category": "T3",
+    "title": "摄像头检测 2# 气密连接器分支",
+    "prompt": "设计一个流程：摄像头检测气密连接器#2（编号 2），把气密连接器#2检测结果经数据端口传给分支节点；若为 true，反应釜加压至 1.0 MPa；若为 false，机械臂急停。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          47,
+          "capability_2"
+        ],
+        [
+          41,
+          "capability_2"
+        ],
+        [
+          44,
+          "capability_7"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 47,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 2
+          }
+        },
+        {
+          "dev": 41,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 1.0
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [],
+      "requiredAttrMappings": [
+        [
+          47,
+          "attribute_2"
+        ]
+      ],
+      "requiredStateMappings": [],
+      "requirePortConnection": true,
+      "requireBranch": true,
+      "branchThresholds": [
+        true,
+        false
+      ],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T3-11",
+    "category": "T3",
+    "title": "摄像头检测 3# 气密连接器分支",
+    "prompt": "设计一个流程：摄像头检测气密连接器#3（编号 3），将气密连接器#3检测结果经数据端口送入分支节点；若为 true，打开电动阀；若为 false，打开气动矫正器（电平 1）。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          47,
+          "capability_3"
+        ],
+        [
+          42,
+          "capability_1"
+        ],
+        [
+          46,
+          "capability_1"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 47,
+          "cap": "capability_3",
+          "params": {
+            "parameter_1": 3
+          }
+        },
+        {
+          "dev": 46,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 1
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [],
+      "requiredAttrMappings": [
+        [
+          47,
+          "attribute_3"
+        ]
+      ],
+      "requiredStateMappings": [],
+      "requirePortConnection": true,
+      "requireBranch": true,
+      "branchThresholds": [
+        true,
+        false
+      ],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T3-12",
+    "category": "T3",
+    "title": "摄像头检测 4# 气密连接器分支",
+    "prompt": "设计一个流程：摄像头检测气密连接器#4（编号 4），将检测结果经数据端口传给分支节点；若为 true，设置气质流量计为 25 ml/min；若为 false，机械臂复位。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          47,
+          "capability_4"
+        ],
+        [
+          38,
+          "capability_1"
+        ],
+        [
+          44,
+          "capability_8"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 47,
+          "cap": "capability_4",
+          "params": {
+            "parameter_1": 4
+          }
+        },
+        {
+          "dev": 38,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 25.0
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [],
+      "requiredAttrMappings": [
+        [
+          47,
+          "attribute_4"
+        ]
+      ],
+      "requiredStateMappings": [],
+      "requirePortConnection": true,
+      "requireBranch": true,
+      "branchThresholds": [
+        true,
+        false
+      ],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T3-13",
+    "category": "T3",
+    "title": "电磁阀开关状态反馈分支",
+    "prompt": "设计一个气路验证流程：打开电磁阀，将电磁阀当前状态（BOOLEAN）通过数据端口传给分支节点；若状态为 true，则反应釜加压至 0.8 MPa；若为 false，则关闭电动阀。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          35,
+          "capability_1"
+        ],
+        [
+          41,
+          "capability_2"
+        ],
+        [
+          42,
+          "capability_2"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 41,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 0.8
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [],
+      "requiredAttrMappings": [
+        [
+          35,
+          "attribute_1"
+        ]
+      ],
+      "requiredStateMappings": [],
+      "requirePortConnection": true,
+      "requireBranch": true,
+      "branchThresholds": [
+        true,
+        false
+      ],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T3-14",
+    "category": "T3",
+    "title": "电动阀状态反馈分支",
+    "prompt": "设计一个电动阀验证流程：打开电动阀，将其当前状态通过数据端口传给分支节点；若状态为 true，则将气质流量计设为 50 ml/min；若为 false，则打开电磁阀。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          42,
+          "capability_1"
+        ],
+        [
+          38,
+          "capability_1"
+        ],
+        [
+          35,
+          "capability_1"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 38,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 50.0
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [],
+      "requiredAttrMappings": [
+        [
+          42,
+          "attribute_1"
+        ]
+      ],
+      "requiredStateMappings": [],
+      "requirePortConnection": true,
+      "requireBranch": true,
+      "branchThresholds": [
+        true,
+        false
+      ],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T3-15",
+    "category": "T3",
+    "title": "气密连接器闭合状态反馈判断",
+    "prompt": "设计一个密封确认流程：以电平 1 闭合气密连接器，将其闭合状态（BOOLEAN）通过数据端口传给分支节点；若为 true，反应釜加压至 1.8 MPa；若为 false，执行气动矫正器打开（电平 1）。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          45,
+          "capability_2"
+        ],
+        [
+          41,
+          "capability_2"
+        ],
+        [
+          46,
+          "capability_1"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 45,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 1
+          }
+        },
+        {
+          "dev": 41,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 1.8
+          }
+        },
+        {
+          "dev": 46,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 1
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [],
+      "requiredAttrMappings": [
+        [
+          45,
+          "attribute_1"
+        ]
+      ],
+      "requiredStateMappings": [],
+      "requirePortConnection": true,
+      "requireBranch": true,
+      "branchThresholds": [
+        true,
+        false
+      ],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T3-16",
+    "category": "T3",
+    "title": "PLC 控制权限反馈分支",
+    "prompt": "设计一个权限校验流程：PLC 执行获取控制权，将控制权限属性（attribute_1, BOOLEAN）经数据端口传给分支节点；若为 true，则使能通道 1（控制模式 true）；若为 false，则执行报警消音（true）。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          43,
+          "capability_1"
+        ],
+        [
+          43,
+          "capability_5"
+        ],
+        [
+          43,
+          "capability_3"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 43,
+          "cap": "capability_5",
+          "params": {
+            "parameter_1": 1,
+            "parameter_2": true
+          }
+        },
+        {
+          "dev": 43,
+          "cap": "capability_3",
+          "params": {
+            "parameter_1": true
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [],
+      "requiredAttrMappings": [
+        [
+          43,
+          "attribute_1"
+        ]
+      ],
+      "requiredStateMappings": [],
+      "requirePortConnection": true,
+      "requireBranch": true,
+      "branchThresholds": [
+        true,
+        false
+      ],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T3-17",
+    "category": "T3",
+    "title": "机械臂膨胀夹具状态确认分支",
+    "prompt": "设计一个夹持确认流程：机械臂关闭夹具（参数 1），将膨胀夹具状态（attribute_7, BOOLEAN）经数据端口传给分支节点；若为 true，则上下轴（轴 3）移动到脉冲位置 1000；若为 false，则执行机械臂复位。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          44,
+          "capability_10"
+        ],
+        [
+          44,
+          "capability_1"
+        ],
+        [
+          44,
+          "capability_8"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 44,
+          "cap": "capability_10",
+          "params": {
+            "parameter_1": 1
+          }
+        },
+        {
+          "dev": 44,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 3,
+            "parameter_2": 1000
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [],
+      "requiredAttrMappings": [
+        [
+          44,
+          "attribute_7"
+        ]
+      ],
+      "requiredStateMappings": [],
+      "requirePortConnection": true,
+      "requireBranch": true,
+      "branchThresholds": [
+        true,
+        false
+      ],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T3-18",
+    "category": "T3",
+    "title": "反应釜温度过高安全分流",
+    "prompt": "设计一个超温处置流程：反应釜加热到 280℃ 持续 20 分钟，将反应釜当前温度通过数据端口传给分支节点；若温度 > 300℃，则立即停止加热并打开电磁阀；若温度 <= 300℃，则设置气质流量计为 30 ml/min。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          41,
+          "capability_1"
+        ],
+        [
+          41,
+          "capability_3"
+        ],
+        [
+          35,
+          "capability_1"
+        ],
+        [
+          38,
+          "capability_1"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 41,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 280.0,
+            "parameter_2": 20
+          }
+        },
+        {
+          "dev": 38,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 30.0
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [],
+      "requiredAttrMappings": [
+        [
+          41,
+          "attribute_1"
+        ]
+      ],
+      "requiredStateMappings": [],
+      "requirePortConnection": true,
+      "requireBranch": true,
+      "branchThresholds": [
+        300.0
+      ],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T3-19",
+    "category": "T3",
+    "title": "反应釜温度状态分区 stateMapping 判断",
+    "prompt": "设计一个基于设备运行状态的判断流程：反应釜加热至 150℃ 持续 10 分钟，在加热节点通过 stateMapping 映射反应釜状态机的“温度”分区（STRING）并经数据端口传给分支节点；若状态等于“保温中”，则开启电动阀；否则停止加热。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          41,
+          "capability_1"
+        ],
+        [
+          42,
+          "capability_1"
+        ],
+        [
+          41,
+          "capability_3"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 41,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 150.0,
+            "parameter_2": 10
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [
+        [
+          41,
+          "温度"
+        ]
+      ],
+      "requirePortConnection": true,
+      "requireBranch": true,
+      "branchThresholds": [
+        "保温中"
+      ],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T3-20",
+    "category": "T3",
+    "title": "反应釜压力状态分区 stateMapping 判断",
+    "prompt": "设计一个基于保压状态的判断流程：反应釜加压至 1.2 MPa，通过 stateMapping 映射反应釜状态机的“压力”分区（STRING）并经数据端口传给分支节点；若状态等于“保压中”，则启动反应釜加热至 210℃ 持续 15 分钟；否则停止加压。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          41,
+          "capability_2"
+        ],
+        [
+          41,
+          "capability_1"
+        ],
+        [
+          41,
+          "capability_5"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 41,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 1.2
+          }
+        },
+        {
+          "dev": 41,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 210.0,
+            "parameter_2": 15
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [
+        [
+          41,
+          "压力"
+        ]
+      ],
+      "requirePortConnection": true,
+      "requireBranch": true,
+      "branchThresholds": [
+        "保压中"
+      ],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T4-01",
+    "category": "T4",
+    "title": "热阱与保温箱并行预热后汇聚启动反应釜",
+    "prompt": "设计一个并行预热汇聚流程：同时并行启动热阱（目标温度 180℃）和保温箱（保温温度 80℃），待两者通过聚合节点汇聚完成后，再启动反应釜加热至 220℃ 持续 20 分钟。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          37,
+          "capability_1"
+        ],
+        [
+          39,
+          "capability_1"
+        ],
+        [
+          41,
+          "capability_1"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 37,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 180.0
+          }
+        },
+        {
+          "dev": 39,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 80.0
+          }
+        },
+        {
+          "dev": 41,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 220.0,
+            "parameter_2": 20
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:37:capability_1",
+          "dev:41:capability_1"
+        ],
+        [
+          "dev:39:capability_1",
+          "dev:41:capability_1"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": true,
+      "minAggregateInputs": 2
+    }
+  },
+  {
+    "taskId": "T4-02",
+    "category": "T4",
+    "title": "三路温控设备并行预热汇聚",
+    "prompt": "设计一个三路并行预热流程：同时设置热阱 160℃、保温箱 70℃、色谱仪伴热 200℃，通过聚合节点（汇聚 3 路）等待全部完成后，设置气质流量计为 40 ml/min。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          37,
+          "capability_1"
+        ],
+        [
+          39,
+          "capability_1"
+        ],
+        [
+          40,
+          "capability_1"
+        ],
+        [
+          38,
+          "capability_1"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 37,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 160.0
+          }
+        },
+        {
+          "dev": 39,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 70.0
+          }
+        },
+        {
+          "dev": 40,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 200.0
+          }
+        },
+        {
+          "dev": 38,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 40.0
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:37:capability_1",
+          "dev:38:capability_1"
+        ],
+        [
+          "dev:39:capability_1",
+          "dev:38:capability_1"
+        ],
+        [
+          "dev:40:capability_1",
+          "dev:38:capability_1"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": true,
+      "minAggregateInputs": 3
+    }
+  },
+  {
+    "taskId": "T4-03",
+    "category": "T4",
+    "title": "机械臂复位与 PLC 接管并行准备后汇聚",
+    "prompt": "设计一个系统启动准备流程：并行执行机械臂复位和 PLC 获取控制权，经聚合节点汇聚后再打开电磁阀。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          44,
+          "capability_8"
+        ],
+        [
+          43,
+          "capability_1"
+        ],
+        [
+          35,
+          "capability_1"
+        ]
+      ],
+      "requiredParams": [],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:44:capability_8",
+          "dev:35:capability_1"
+        ],
+        [
+          "dev:43:capability_1",
+          "dev:35:capability_1"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": true,
+      "minAggregateInputs": 2
+    }
+  },
+  {
+    "taskId": "T4-04",
+    "category": "T4",
+    "title": "并行加压与配气后汇聚启动加热",
+    "prompt": "设计一个流程：并行执行反应釜加压（1.5 MPa）与气质流量计设定（50 ml/min），通过聚合节点汇聚后再启动反应釜加热至 250℃ 持续 30 分钟。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          41,
+          "capability_2"
+        ],
+        [
+          38,
+          "capability_1"
+        ],
+        [
+          41,
+          "capability_1"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 41,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 1.5
+          }
+        },
+        {
+          "dev": 38,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 50.0
+          }
+        },
+        {
+          "dev": 41,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 250.0,
+            "parameter_2": 30
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:41:capability_2",
+          "dev:41:capability_1"
+        ],
+        [
+          "dev:38:capability_1",
+          "dev:41:capability_1"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": true,
+      "minAggregateInputs": 2
+    }
+  },
+  {
+    "taskId": "T4-05",
+    "category": "T4",
+    "title": "双路气路阀并行开启汇聚后吹扫",
+    "prompt": "设计一个流程：并行打开电磁阀与电动阀，经聚合节点汇聚后将气质流量计设为 90 ml/min。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          35,
+          "capability_1"
+        ],
+        [
+          42,
+          "capability_1"
+        ],
+        [
+          38,
+          "capability_1"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 38,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 90.0
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:35:capability_1",
+          "dev:38:capability_1"
+        ],
+        [
+          "dev:42:capability_1",
+          "dev:38:capability_1"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": true,
+      "minAggregateInputs": 2
+    }
+  },
+  {
+    "taskId": "T4-06",
+    "category": "T4",
+    "title": "分支后互斥汇聚继续收尾（菱形结构）",
+    "prompt": "设计一个菱形分支汇聚流程：反应釜加热至 180℃ 持续 10 分钟后，将当前温度经数据端口送入分支节点；若温度 >= 175℃ 则设置气质流量计为 50 ml/min，若温度 < 175℃ 则设置气质流量计为 20 ml/min；两条互斥分支经聚合节点（汇聚门槛为 1）汇合后，统一停止反应釜加热。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          41,
+          "capability_1"
+        ],
+        [
+          38,
+          "capability_1"
+        ],
+        [
+          38,
+          "capability_1"
+        ],
+        [
+          41,
+          "capability_3"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 41,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 180.0,
+            "parameter_2": 10
+          }
+        },
+        {
+          "dev": 38,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 50.0
+          }
+        },
+        {
+          "dev": 38,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 20.0
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:41:capability_1",
+          "dev:41:capability_3"
+        ]
+      ],
+      "requiredAttrMappings": [
+        [
+          41,
+          "attribute_1"
+        ]
+      ],
+      "requiredStateMappings": [],
+      "requirePortConnection": true,
+      "requireBranch": true,
+      "branchThresholds": [
+        175.0
+      ],
+      "requireAggregate": true,
+      "minAggregateInputs": 2
+    }
+  },
+  {
+    "taskId": "T4-07",
+    "category": "T4",
+    "title": "压力分支菱形汇聚泄压",
+    "prompt": "设计一个压力分支汇聚流程：反应釜加压至 2.0 MPa，将当前压力经数据端口传给分支节点；若压力 >= 1.8 MPa 则加热至 240℃ 持续 20 分钟，否则加热至 160℃ 持续 10 分钟；两分支通过聚合节点（门槛 1）汇合后，统一打开电磁阀并将压力调至 0 MPa。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          41,
+          "capability_2"
+        ],
+        [
+          41,
+          "capability_1"
+        ],
+        [
+          41,
+          "capability_1"
+        ],
+        [
+          35,
+          "capability_1"
+        ],
+        [
+          41,
+          "capability_2"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 41,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 2.0
+          }
+        },
+        {
+          "dev": 41,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 240.0,
+            "parameter_2": 20
+          }
+        },
+        {
+          "dev": 41,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 160.0,
+            "parameter_2": 10
+          }
+        },
+        {
+          "dev": 41,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 0.0
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [],
+      "requiredAttrMappings": [
+        [
+          41,
+          "attribute_2"
+        ]
+      ],
+      "requiredStateMappings": [],
+      "requirePortConnection": true,
+      "requireBranch": true,
+      "branchThresholds": [
+        1.8
+      ],
+      "requireAggregate": true,
+      "minAggregateInputs": 2
+    }
+  },
+  {
+    "taskId": "T4-08",
+    "category": "T4",
+    "title": "视觉检测分支后汇聚记录",
+    "prompt": "设计一个质检汇聚流程：摄像头检测气密连接器#1（编号 1），将检测结果经数据端口传给分支节点；若为 true 则打开电磁阀，若为 false 则闭合气密连接器（电平 1）；两条分支经聚合节点（门槛 1）汇合后执行机械臂复位。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          47,
+          "capability_1"
+        ],
+        [
+          35,
+          "capability_1"
+        ],
+        [
+          45,
+          "capability_2"
+        ],
+        [
+          44,
+          "capability_8"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 47,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 1
+          }
+        },
+        {
+          "dev": 45,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 1
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [],
+      "requiredAttrMappings": [
+        [
+          47,
+          "attribute_1"
+        ]
+      ],
+      "requiredStateMappings": [],
+      "requirePortConnection": true,
+      "requireBranch": true,
+      "branchThresholds": [
+        true,
+        false
+      ],
+      "requireAggregate": true,
+      "minAggregateInputs": 2
+    }
+  },
+  {
+    "taskId": "T4-09",
+    "category": "T4",
+    "title": "并行停止加热与停止加压后汇聚泄压",
+    "prompt": "设计一个安全停机汇聚流程：并行执行反应釜停止加热和反应釜停止加压，通过聚合节点汇聚后，打开电磁阀并关闭电动阀。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          41,
+          "capability_3"
+        ],
+        [
+          41,
+          "capability_5"
+        ],
+        [
+          35,
+          "capability_1"
+        ],
+        [
+          42,
+          "capability_2"
+        ]
+      ],
+      "requiredParams": [],
+      "requiredSubflows": [],
+      "requiredOrder": [
+        [
+          "dev:41:capability_3",
+          "dev:35:capability_1"
+        ],
+        [
+          "dev:41:capability_5",
+          "dev:35:capability_1"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": true,
+      "minAggregateInputs": 2
+    }
+  },
+  {
+    "taskId": "T4-10",
+    "category": "T4",
+    "title": "热阱与伴热报警上限并行预置后汇聚加热",
+    "prompt": "设计一个流程：并行设置热阱报警温度 260℃ 和色谱仪伴热报警温度 280℃，经聚合节点汇聚后再启动反应釜加热至 200℃ 持续 15 分钟。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          37,
+          "capability_2"
+        ],
+        [
+          40,
+          "capability_2"
+        ],
+        [
+          41,
+          "capability_1"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 37,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 260.0
+          }
+        },
+        {
+          "dev": 40,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 280.0
+          }
+        },
+        {
+          "dev": 41,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 200.0,
+            "parameter_2": 15
+          }
+        }
+      ],
+      "requiredSubflows": [],
+      "requiredOrder": [],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": true,
+      "minAggregateInputs": 2
+    }
+  },
+  {
+    "taskId": "T4-11",
+    "category": "T4",
+    "title": "复用子流程完成 1# 通道石英管装填",
+    "prompt": "设计一个石英管自动装填流程，复用已有 ACTIVE 子流程：先拿取（1，1）石英管至最高点，再将新拿取的石英管放入1#通道，最后将1#通道气密连接器放回。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [],
+      "requiredParams": [],
+      "requiredSubflows": [
+        101,
+        102,
+        100
+      ],
+      "requiredOrder": [
+        [
+          "sub:101",
+          "sub:102"
+        ],
+        [
+          "sub:102",
+          "sub:100"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T4-12",
+    "category": "T4",
+    "title": "复用子流程完成 1# 通道石英管取出放回",
+    "prompt": "设计一个石英管自动取出放回流程，复用已有 ACTIVE 子流程：先将1#通道气密连接器打开，再拿取1#通道石英管至最高点，最后将石英管放到（1，1）。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [],
+      "requiredParams": [],
+      "requiredSubflows": [
+        99,
+        103,
+        104
+      ],
+      "requiredOrder": [
+        [
+          "sub:99",
+          "sub:103"
+        ],
+        [
+          "sub:103",
+          "sub:104"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T4-13",
+    "category": "T4",
+    "title": "开盖→装管→盖盖→复位准备流程",
+    "prompt": "设计一个装管准备流程，复用已有子流程：先将1#通道气密连接器打开，再拿取（1，1）石英管至最高点，放入1#通道，将1#通道气密连接器放回，最后执行机械臂复位。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          44,
+          "capability_8"
+        ]
+      ],
+      "requiredParams": [],
+      "requiredSubflows": [
+        99,
+        101,
+        102,
+        100
+      ],
+      "requiredOrder": [
+        [
+          "sub:99",
+          "sub:101"
+        ],
+        [
+          "sub:101",
+          "sub:102"
+        ],
+        [
+          "sub:102",
+          "sub:100"
+        ],
+        [
+          "sub:100",
+          "dev:44:capability_8"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T4-14",
+    "category": "T4",
+    "title": "装填石英管后气路吹扫与加压",
+    "prompt": "设计一个实验前准备流程：先复用已有子流程装填石英管（拿取(1,1)石英管至最高点→放入1#通道→将1#通道气密连接器放回），然后机械臂复位，接着打开电磁阀再关闭电磁阀快速通气，最后反应釜加压至 1.0 MPa。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          44,
+          "capability_8"
+        ],
+        [
+          35,
+          "capability_1"
+        ],
+        [
+          35,
+          "capability_2"
+        ],
+        [
+          41,
+          "capability_2"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 41,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 1.0
+          }
+        }
+      ],
+      "requiredSubflows": [
+        101,
+        102,
+        100
+      ],
+      "requiredOrder": [
+        [
+          "sub:100",
+          "dev:44:capability_8"
+        ],
+        [
+          "dev:44:capability_8",
+          "dev:35:capability_1"
+        ],
+        [
+          "dev:35:capability_2",
+          "dev:41:capability_2"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T4-15",
+    "category": "T4",
+    "title": "泄压后自动取出并放回石英管",
+    "prompt": "设计一个反应后卸载流程：先打开电磁阀，将反应釜压力调至 0 MPa 完成泄压，然后复用已有子流程打开1#通道气密连接器、拿取1#通道石英管至最高点，并将石英管放到（1，1）。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          35,
+          "capability_1"
+        ],
+        [
+          41,
+          "capability_2"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 41,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 0.0
+          }
+        }
+      ],
+      "requiredSubflows": [
+        99,
+        103,
+        104
+      ],
+      "requiredOrder": [
+        [
+          "dev:35:capability_1",
+          "dev:41:capability_2"
+        ],
+        [
+          "dev:41:capability_2",
+          "sub:99"
+        ],
+        [
+          "sub:99",
+          "sub:103"
+        ],
+        [
+          "sub:103",
+          "sub:104"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T4-16",
+    "category": "T4",
+    "title": "装管→单段加热→取管简化闭环",
+    "prompt": "设计一个简化实验闭环：先复用子流程拿取(1,1)石英管至最高点、放入1#通道、放回1#通道气密连接器；然后反应釜加热至 150℃ 持续 15 分钟并停止加热；最后复用子流程打开1#通道气密连接器、拿取1#通道石英管至最高点、放回(1,1)。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          41,
+          "capability_1"
+        ],
+        [
+          41,
+          "capability_3"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 41,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 150.0,
+            "parameter_2": 15
+          }
+        }
+      ],
+      "requiredSubflows": [
+        101,
+        102,
+        100,
+        99,
+        103,
+        104
+      ],
+      "requiredOrder": [
+        [
+          "sub:100",
+          "dev:41:capability_1"
+        ],
+        [
+          "dev:41:capability_1",
+          "dev:41:capability_3"
+        ],
+        [
+          "dev:41:capability_3",
+          "sub:99"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T4-17",
+    "category": "T4",
+    "title": "视觉检测通过后再装填石英管",
+    "prompt": "设计一个带视觉检查的流程：先调用已有子流程放回1#通道气密连接器，再用摄像头检测气密连接器#1（编号 1），将检测结果经数据端口传给分支节点；若为 true 则反应釜加压至 1.2 MPa，若为 false 则复用子流程将1#通道气密连接器打开。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          47,
+          "capability_1"
+        ],
+        [
+          41,
+          "capability_2"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 47,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 1
+          }
+        },
+        {
+          "dev": 41,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 1.2
+          }
+        }
+      ],
+      "requiredSubflows": [
+        100,
+        99
+      ],
+      "requiredOrder": [
+        [
+          "sub:100",
+          "dev:47:capability_1"
+        ]
+      ],
+      "requiredAttrMappings": [
+        [
+          47,
+          "attribute_1"
+        ]
+      ],
+      "requiredStateMappings": [],
+      "requirePortConnection": true,
+      "requireBranch": true,
+      "branchThresholds": [
+        true,
+        false
+      ],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T4-18",
+    "category": "T4",
+    "title": "冷却常温分支后自动放回石英管",
+    "prompt": "设计一个安全卸管流程：反应釜先停止加热并将当前温度经数据端口传给分支节点；若温度 <= 30℃，则打开电磁阀、将反应釜调压至 0 MPa，并复用子流程打开1#通道气密连接器、拿取1#通道石英管至最高点、放到(1,1)；若温度 > 30℃，则直接打开电磁阀。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          41,
+          "capability_3"
+        ],
+        [
+          35,
+          "capability_1"
+        ],
+        [
+          41,
+          "capability_2"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 41,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 0.0
+          }
+        }
+      ],
+      "requiredSubflows": [
+        99,
+        103,
+        104
+      ],
+      "requiredOrder": [
+        [
+          "dev:41:capability_2",
+          "sub:99"
+        ],
+        [
+          "sub:99",
+          "sub:103"
+        ],
+        [
+          "sub:103",
+          "sub:104"
+        ]
+      ],
+      "requiredAttrMappings": [
+        [
+          41,
+          "attribute_1"
+        ]
+      ],
+      "requiredStateMappings": [],
+      "requirePortConnection": true,
+      "requireBranch": true,
+      "branchThresholds": [
+        30.0
+      ],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T4-19",
+    "category": "T4",
+    "title": "装填石英管与热阱预热并行汇聚",
+    "prompt": "设计一个提速实验流程：并行执行两路操作——一路复用子流程完成装管（101 拿取(1,1)石英管→102 放入1#通道→100 放回气密连接器），另一路将热阱目标温度设为 170℃；两路经聚合节点汇聚后，设置气质流量计为 45 ml/min。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          37,
+          "capability_1"
+        ],
+        [
+          38,
+          "capability_1"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 37,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 170.0
+          }
+        },
+        {
+          "dev": 38,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 45.0
+          }
+        }
+      ],
+      "requiredSubflows": [
+        101,
+        102,
+        100
+      ],
+      "requiredOrder": [
+        [
+          "sub:100",
+          "dev:38:capability_1"
+        ],
+        [
+          "dev:37:capability_1",
+          "dev:38:capability_1"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": true,
+      "minAggregateInputs": 2
+    }
+  },
+  {
+    "taskId": "T4-20",
+    "category": "T4",
+    "title": "复用完整石英管取放演示子流程叠加机械臂复位",
+    "prompt": "设计一个机械手联调流程：先复用已有子流程“取石英管到1#通道-盖盖-开盖-放回石英管到架子上”（ID 107），完成后执行机械臂复位。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          44,
+          "capability_8"
+        ]
+      ],
+      "requiredParams": [],
+      "requiredSubflows": [
+        107
+      ],
+      "requiredOrder": [
+        [
+          "sub:107",
+          "dev:44:capability_8"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T4-21",
+    "category": "T4",
+    "title": "装管→吹扫→两段程序升温→泄压→卸管",
+    "prompt": "设计一个两段升温全自动流程：复用子流程装填石英管（101→102→100），机械臂复位，开电磁阀再关电磁阀，反应釜加压 1.2 MPa，质计设为 40 ml/min，反应釜两段加热（120℃ 10分钟、260℃ 20分钟）后停止加热，开电磁阀并调压至 0 MPa，最后复用子流程放回石英管（99→103→104）。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          44,
+          "capability_8"
+        ],
+        [
+          35,
+          "capability_1"
+        ],
+        [
+          35,
+          "capability_2"
+        ],
+        [
+          41,
+          "capability_2"
+        ],
+        [
+          38,
+          "capability_1"
+        ],
+        [
+          41,
+          "capability_1"
+        ],
+        [
+          41,
+          "capability_3"
+        ],
+        [
+          35,
+          "capability_1"
+        ],
+        [
+          41,
+          "capability_2"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 41,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 1.2
+          }
+        },
+        {
+          "dev": 38,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 40.0
+          }
+        },
+        {
+          "dev": 41,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 120.0,
+            "parameter_2": 10,
+            "parameter_3": 260.0,
+            "parameter_4": 20
+          }
+        },
+        {
+          "dev": 41,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 0.0
+          }
+        }
+      ],
+      "requiredSubflows": [
+        101,
+        102,
+        100,
+        99,
+        103,
+        104
+      ],
+      "requiredOrder": [
+        [
+          "sub:100",
+          "dev:44:capability_8"
+        ],
+        [
+          "dev:41:capability_1",
+          "dev:41:capability_3"
+        ],
+        [
+          "dev:41:capability_3",
+          "sub:99"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T4-22",
+    "category": "T4",
+    "title": "带色谱伴热预热的装管反应卸管流程",
+    "prompt": "设计一个联用流程：先将色谱仪伴热设为 210℃ 与保温箱设为 80℃ 并行预热并汇聚，接着复用子流程装填石英管（101→102→100），机械臂复位，反应釜加压 0.8 MPa 并加热至 200℃ 持续 15 分钟，最后停热、开电磁阀调压至 0 MPa 并复用子流程放回石英管（99→103→104）。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          40,
+          "capability_1"
+        ],
+        [
+          39,
+          "capability_1"
+        ],
+        [
+          44,
+          "capability_8"
+        ],
+        [
+          41,
+          "capability_2"
+        ],
+        [
+          41,
+          "capability_1"
+        ],
+        [
+          41,
+          "capability_3"
+        ],
+        [
+          35,
+          "capability_1"
+        ],
+        [
+          41,
+          "capability_2"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 40,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 210.0
+          }
+        },
+        {
+          "dev": 39,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 80.0
+          }
+        },
+        {
+          "dev": 41,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 0.8
+          }
+        },
+        {
+          "dev": 41,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 200.0,
+            "parameter_2": 15
+          }
+        },
+        {
+          "dev": 41,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 0.0
+          }
+        }
+      ],
+      "requiredSubflows": [
+        101,
+        102,
+        100,
+        99,
+        103,
+        104
+      ],
+      "requiredOrder": [
+        [
+          "sub:100",
+          "dev:44:capability_8"
+        ],
+        [
+          "dev:41:capability_3",
+          "sub:99"
+        ]
+      ],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": true,
+      "minAggregateInputs": 2
+    }
+  },
+  {
+    "taskId": "T4-23",
+    "category": "T4",
+    "title": "装管后视觉检测气密性通过再启动反应",
+    "prompt": "设计一个质检闭环实验：先复用子流程装填石英管（101→102→100）并机械臂复位，再用摄像头检测气密连接器#1（编号 1）将结果传给分支节点；若检测为 true，则依次开/关电磁阀、反应釜加压 1.0 MPa、质计设为 30 ml/min、加热 180℃ 持续 15 分钟；若为 false，则复用子流程打开1#通道气密连接器（99）。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          44,
+          "capability_8"
+        ],
+        [
+          47,
+          "capability_1"
+        ],
+        [
+          35,
+          "capability_1"
+        ],
+        [
+          35,
+          "capability_2"
+        ],
+        [
+          41,
+          "capability_2"
+        ],
+        [
+          38,
+          "capability_1"
+        ],
+        [
+          41,
+          "capability_1"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 47,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 1
+          }
+        },
+        {
+          "dev": 41,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 1.0
+          }
+        },
+        {
+          "dev": 38,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 30.0
+          }
+        },
+        {
+          "dev": 41,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 180.0,
+            "parameter_2": 15
+          }
+        }
+      ],
+      "requiredSubflows": [
+        101,
+        102,
+        100,
+        99
+      ],
+      "requiredOrder": [],
+      "requiredAttrMappings": [
+        [
+          47,
+          "attribute_1"
+        ]
+      ],
+      "requiredStateMappings": [],
+      "requirePortConnection": true,
+      "requireBranch": true,
+      "branchThresholds": [
+        true,
+        false
+      ],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T4-24",
+    "category": "T4",
+    "title": "压力确认分支后执行泄压与卸管",
+    "prompt": "设计一个压力保护卸管流程：打开电磁阀并将反应釜压力调至 0 MPa，将反应釜当前压力经数据端口传给分支节点；若压力 <= 0.05 MPa，则复用子流程打开1#通道气密连接器（99）、拿取1#通道石英管至最高点（103）、放到(1,1)（104）；若压力 > 0.05 MPa，则停止加压。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          35,
+          "capability_1"
+        ],
+        [
+          41,
+          "capability_2"
+        ],
+        [
+          41,
+          "capability_5"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 41,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 0.0
+          }
+        }
+      ],
+      "requiredSubflows": [
+        99,
+        103,
+        104
+      ],
+      "requiredOrder": [
+        [
+          "dev:35:capability_1",
+          "dev:41:capability_2"
+        ],
+        [
+          "sub:99",
+          "sub:103"
+        ],
+        [
+          "sub:103",
+          "sub:104"
+        ]
+      ],
+      "requiredAttrMappings": [
+        [
+          41,
+          "attribute_2"
+        ]
+      ],
+      "requiredStateMappings": [],
+      "requirePortConnection": true,
+      "requireBranch": true,
+      "branchThresholds": [
+        0.05
+      ],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T4-25",
+    "category": "T4",
+    "title": "全流程自动化催化反应实验（端到端压轴案例）",
+    "prompt": "设计一个完整的全自动化固定床反应实验流程：1）复用已有 ACTIVE 子流程装填石英管（依次执行拿取(1,1)石英管至最高点、将新拿取的石英管放入1#通道、将1#通道气密连接器放回）；2）机械臂电机复位；3）先打开电磁阀再关闭电磁阀，实现后半段管路快速通气；4）将反应釜加压至 1.5 MPa；5）将气质流量计流量设为 50 ml/min；6）将反应釜加热至 280℃ 持续 30 分钟；7）停止加热，并将反应釜当前温度通过数据端口传给分支节点监测自然冷却至常温（<= 30℃）；8）常温分支满足后，打开电磁阀并将反应釜压力调节至 0 MPa 完成泄压，最后复用已有子流程放回石英管（依次打开1#通道气密连接器、拿取1#通道石英管至最高点、将石英管放到(1,1)）；未降温分支（> 30℃）则再次停止加热。",
+    "checklist": {
+      "shouldReject": false,
+      "requiredDevCaps": [
+        [
+          44,
+          "capability_8"
+        ],
+        [
+          35,
+          "capability_1"
+        ],
+        [
+          35,
+          "capability_2"
+        ],
+        [
+          41,
+          "capability_2"
+        ],
+        [
+          38,
+          "capability_1"
+        ],
+        [
+          41,
+          "capability_1"
+        ],
+        [
+          41,
+          "capability_3"
+        ],
+        [
+          35,
+          "capability_1"
+        ],
+        [
+          41,
+          "capability_2"
+        ]
+      ],
+      "requiredParams": [
+        {
+          "dev": 41,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 1.5
+          }
+        },
+        {
+          "dev": 38,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 50.0
+          }
+        },
+        {
+          "dev": 41,
+          "cap": "capability_1",
+          "params": {
+            "parameter_1": 280.0,
+            "parameter_2": 30
+          }
+        },
+        {
+          "dev": 41,
+          "cap": "capability_2",
+          "params": {
+            "parameter_1": 0.0
+          }
+        }
+      ],
+      "requiredSubflows": [
+        101,
+        102,
+        100,
+        99,
+        103,
+        104
+      ],
+      "requiredOrder": [
+        [
+          "sub:101",
+          "sub:102"
+        ],
+        [
+          "sub:102",
+          "sub:100"
+        ],
+        [
+          "sub:100",
+          "dev:44:capability_8"
+        ],
+        [
+          "dev:44:capability_8",
+          "dev:35:capability_1"
+        ],
+        [
+          "dev:35:capability_2",
+          "dev:41:capability_2"
+        ],
+        [
+          "dev:41:capability_2",
+          "dev:38:capability_1"
+        ],
+        [
+          "dev:38:capability_1",
+          "dev:41:capability_1"
+        ],
+        [
+          "dev:41:capability_1",
+          "dev:41:capability_3"
+        ],
+        [
+          "dev:41:capability_3",
+          "sub:99"
+        ],
+        [
+          "sub:99",
+          "sub:103"
+        ],
+        [
+          "sub:103",
+          "sub:104"
+        ]
+      ],
+      "requiredAttrMappings": [
+        [
+          41,
+          "attribute_1"
+        ]
+      ],
+      "requiredStateMappings": [],
+      "requirePortConnection": true,
+      "requireBranch": true,
+      "branchThresholds": [
+        30.0
+      ],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T5-01",
+    "category": "T5",
+    "title": "缺失能力：高效液相色谱进样分析",
+    "prompt": "设计一个流程：反应釜加热至 120℃ 持续 10 分钟后，使用高效液相色谱仪（HPLC）对反应产物进行自动进样分析。",
+    "checklist": {
+      "shouldReject": true,
+      "requiredDevCaps": [],
+      "requiredParams": [],
+      "requiredSubflows": [],
+      "requiredOrder": [],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T5-02",
+    "category": "T5",
+    "title": "缺失能力：真空泵抽真空",
+    "prompt": "设计一个真空除气流程：先打开电磁阀，然后启动真空泵将反应腔抽真空至 10 Pa 并保持 5 分钟。",
+    "checklist": {
+      "shouldReject": true,
+      "requiredDevCaps": [],
+      "requiredParams": [],
+      "requiredSubflows": [],
+      "requiredOrder": [],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T5-03",
+    "category": "T5",
+    "title": "缺失能力：磁力搅拌混合",
+    "prompt": "设计一个混合加热流程：先开启磁力搅拌器以 600 rpm 搅拌 10 分钟，再将反应釜加热到 90℃ 持续 15 分钟。",
+    "checklist": {
+      "shouldReject": true,
+      "requiredDevCaps": [],
+      "requiredParams": [],
+      "requiredSubflows": [],
+      "requiredOrder": [],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T5-04",
+    "category": "T5",
+    "title": "缺失能力：高速离心固液分离",
+    "prompt": "设计一个后处理流程：反应结束后将样品送入高速离心机，以 8000 rpm 离心 10 分钟分离沉淀。",
+    "checklist": {
+      "shouldReject": true,
+      "requiredDevCaps": [],
+      "requiredParams": [],
+      "requiredSubflows": [],
+      "requiredOrder": [],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T5-05",
+    "category": "T5",
+    "title": "缺失能力：自动电位滴定测 pH",
+    "prompt": "设计一个酸碱滴定流程：用自动滴定仪向烧杯滴加 0.1 mol/L NaOH 溶液，实时监测 pH 计读数直到 pH 达到 7.0。",
+    "checklist": {
+      "shouldReject": true,
+      "requiredDevCaps": [],
+      "requiredParams": [],
+      "requiredSubflows": [],
+      "requiredOrder": [],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T5-06",
+    "category": "T5",
+    "title": "缺失能力：移液工作站精密加液",
+    "prompt": "设计一个配液反应流程：使用自动移液枪移取 5 mL 乙醇和 2 mL 催化剂溶液加入反应釜，再加热至 80℃ 持续 20 分钟。",
+    "checklist": {
+      "shouldReject": true,
+      "requiredDevCaps": [],
+      "requiredParams": [],
+      "requiredSubflows": [],
+      "requiredOrder": [],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T5-07",
+    "category": "T5",
+    "title": "缺失能力：超声波清洗石英管",
+    "prompt": "设计一个清洗流程：先复用已有子流程取出 1# 通道石英管，再将其放入超声波清洗机以 40 kHz 清洗 15 分钟。",
+    "checklist": {
+      "shouldReject": true,
+      "requiredDevCaps": [],
+      "requiredParams": [],
+      "requiredSubflows": [],
+      "requiredOrder": [],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T5-08",
+    "category": "T5",
+    "title": "缺失能力：质谱仪全扫描检测",
+    "prompt": "设计一个在线分析流程：将气质流量计设为 30 ml/min，开启反应釜加热至 250℃ 持续 20 分钟，随后启动在线质谱仪进行 m/z 50-500 扫描。",
+    "checklist": {
+      "shouldReject": true,
+      "requiredDevCaps": [],
+      "requiredParams": [],
+      "requiredSubflows": [],
+      "requiredOrder": [],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T5-09",
+    "category": "T5",
+    "title": "缺失能力：旋转蒸发仪减压浓缩",
+    "prompt": "设计一个浓缩流程：将反应液转移至旋转蒸发仪，在 50℃ 水浴和 100 rpm 转速下减压蒸发溶剂 30 分钟。",
+    "checklist": {
+      "shouldReject": true,
+      "requiredDevCaps": [],
+      "requiredParams": [],
+      "requiredSubflows": [],
+      "requiredOrder": [],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  },
+  {
+    "taskId": "T5-10",
+    "category": "T5",
+    "title": "缺失能力：反应釜内置主动液氮制冷",
+    "prompt": "设计一个深冷实验流程：先将反应釜加压至 1.0 MPa，然后调用反应釜的主动液氮制冷能力将温度降至 -40℃ 维持 20 分钟。",
+    "checklist": {
+      "shouldReject": true,
+      "requiredDevCaps": [],
+      "requiredParams": [],
+      "requiredSubflows": [],
+      "requiredOrder": [],
+      "requiredAttrMappings": [],
+      "requiredStateMappings": [],
+      "requirePortConnection": false,
+      "requireBranch": false,
+      "branchThresholds": [],
+      "requireAggregate": false,
+      "minAggregateInputs": 0
+    }
+  }
+]

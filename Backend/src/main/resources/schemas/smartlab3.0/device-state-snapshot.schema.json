@@ -1,0 +1,161 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "device-state-snapshot.schema.json",
+  "title": "设备运行状态快照",
+  "description": "记录观测值与数据质量；设备当前状态必须来自实时反馈，不能以向量检索资料代替。",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "$ref": "common.schema.json#/definitions/SchemaVersion"
+    },
+    "snapshotId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "device": {
+      "$ref": "common.schema.json#/definitions/DeviceRef"
+    },
+    "capturedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "receivedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "online": {
+      "type": "string",
+      "enum": [
+        "ONLINE",
+        "OFFLINE",
+        "UNKNOWN"
+      ]
+    },
+    "observations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "$ref": "common.schema.json#/definitions/JsonPointer"
+          },
+          "value": {},
+          "unit": {
+            "type": "string",
+            "minLength": 1
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "quality": {
+            "type": "string",
+            "enum": [
+              "GOOD",
+              "UNCERTAIN",
+              "BAD"
+            ]
+          }
+        },
+        "required": [
+          "path",
+          "value",
+          "observedAt",
+          "quality"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 0
+    },
+    "regions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "activeStates": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 0,
+            "uniqueItems": true
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "quality": {
+            "type": "string",
+            "enum": [
+              "GOOD",
+              "UNCERTAIN",
+              "BAD"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "activeStates",
+          "observedAt",
+          "quality"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 0
+    },
+    "commands": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "invocationId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "operation": {
+            "$ref": "common.schema.json#/definitions/OperationRef"
+          },
+          "state": {
+            "$ref": "common.schema.json#/definitions/CommandState"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "error": {
+            "$ref": "common.schema.json#/definitions/Error"
+          }
+        },
+        "required": [
+          "invocationId",
+          "operation",
+          "state",
+          "observedAt"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 0
+    },
+    "sourceMessageId": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "snapshotId",
+    "device",
+    "capturedAt",
+    "receivedAt",
+    "online",
+    "observations",
+    "regions",
+    "commands"
+  ],
+  "additionalProperties": false
+}

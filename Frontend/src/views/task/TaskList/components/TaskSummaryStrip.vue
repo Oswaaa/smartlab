@@ -20,7 +20,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-type Summary = { total: number, pending: number, running: number, succeeded: number, failed: number, terminated: number }
+type Summary = { total: number, pending: number, running: number, succeeded: number, failed: number, terminated: number, aborted: number }
 const props = withDefaults(defineProps<{ summary: Summary, activeStatus: string, compact?: boolean }>(), {
   compact: false,
 })
@@ -31,7 +31,7 @@ const items = computed(() => [
   { status: 'PENDING', label: '排队中', value: props.summary.pending, dot: 'pending', tone: '', title: '' },
   { status: 'RUNNING', label: '运行中', value: props.summary.running, dot: 'running', tone: 'primary', title: '' },
   { status: 'SUCCEEDED', label: '已完成', value: props.summary.succeeded, dot: 'success', tone: '', title: '' },
-  { status: 'FAILED', label: '失败', value: props.summary.failed, dot: 'danger', tone: '', title: props.summary.terminated ? `另 ${props.summary.terminated} 项已终止` : '' },
+  { status: 'FAILED', label: '失败', value: props.summary.failed, dot: 'danger', tone: '', title: (props.summary.terminated + props.summary.aborted) ? `另 ${props.summary.terminated + props.summary.aborted} 项已终止` : '' },
 ])
 </script>
 

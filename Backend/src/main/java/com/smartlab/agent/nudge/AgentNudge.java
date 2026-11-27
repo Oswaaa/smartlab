@@ -43,7 +43,8 @@ public final class AgentNudge {
         if (lastValidateClean == null) {
             return "设备目录和流程目录已经查过，不要再整表列出。不要向人提问。"
                     + "对初筛设备调用 get_device_model 做终判，按结构说明编写稿件并调用 validate_workflow。"
-                    + "含糊处按最合理解读，写进 metadata.description。";
+                    + "含糊处按最合理解读，写进 metadata.description。"
+                    + "若确认设备和已有流程都无法完成某项必要操作，按第 3c 步回复 {\"rejected\": true, \"reason\": \"…\"}。";
         }
         if (!lastValidateClean) {
             return "根据最近一次 validate_workflow 的 issues 改稿后再校验。"
@@ -58,10 +59,9 @@ public final class AgentNudge {
         }
         if (looksLikeQuestion(assistantText)) {
             return "走图已通过。不要向人确认。先按第 8 步检查稿是否覆盖需求和细节；"
-                    + "若还漏了数据端口或条件变量，先按下面的概念改稿并再次 validate_workflow；"
-                    + "改完无 blocking 后再 simulate_workflow，通过后 save_draft。";
+                    + "若还漏了数据端口或条件变量，先按下面的概念改稿，改完重新校验和 simulate_workflow，通过后 save_draft。";
         }
-        return "走图已通过。按第 8 步确认细节到位后立即调用 save_draft。不要向人确认。";
+        return "走图已通过。按第 8 步对照需求核对细节，到位后立即调用 save_draft；改过稿要重新校验和走图。不要向人确认。";
     }
 
     private static String missingCatalogAction(boolean deviceCatalogFetched, boolean workflowCatalogFetched) {

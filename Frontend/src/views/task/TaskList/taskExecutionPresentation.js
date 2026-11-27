@@ -5,6 +5,7 @@ const STATUS_TYPES = {
   FAILED: 'danger',
   TERMINATING: 'warning',
   TERMINATED: 'warning',
+  ABORTED: 'warning',
 }
 
 const STATUS_LABELS = {
@@ -14,6 +15,7 @@ const STATUS_LABELS = {
   FAILED: '失败',
   TERMINATING: '终止中',
   TERMINATED: '已终止',
+  ABORTED: '已终止',
 }
 
 const NODE_STATUS_LABELS = {

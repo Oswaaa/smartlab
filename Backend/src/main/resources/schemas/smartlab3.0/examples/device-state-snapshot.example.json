@@ -1,0 +1,28 @@
+{
+  "schemaVersion": "3.0.0",
+  "snapshotId": "snapshot-1",
+  "device": {
+    "deviceId": "example-heater-01",
+    "adapter": {
+      "adapterId": "example-heater",
+      "version": "demo-1",
+      "contentHash": "a62a20265c80f5ad11a71e1b148e727bd028a3c111a9effcf9f115640084e4e4"
+    },
+    "devicePoint": "heater-01"
+  },
+  "capturedAt": "2026-11-08T18:00:00+08:00",
+  "receivedAt": "2026-11-08T18:00:00+08:00",
+  "online": "ONLINE",
+  "observations": [
+    {
+      "path": "/temperatureC",
+      "value": 20,
+      "unit": "Cel",
+      "observedAt": "2026-11-08T18:00:00+08:00",
+      "quality": "GOOD"
+    }
+  ],
+  "regions": [],
+  "commands": [],
+  "sourceMessageId": "telemetry-1"
+}

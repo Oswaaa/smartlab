@@ -1,0 +1,617 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "execution-event.schema.json",
+  "title": "追加式结构化执行事件",
+  "description": "关联需求方案、审核与策略决策、实际调用、回执及数据产物。超时结果为 UNKNOWN，不能当成未执行或已停止。执行事件由可信服务追加写入，不能由模型伪造设备回执。",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "$ref": "common.schema.json#/definitions/SchemaVersion"
+    },
+    "eventId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "traceId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "executionId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "occurredAt": {
+      "$ref": "common.schema.json#/definitions/Timestamp"
+    },
+    "recordedAt": {
+      "$ref": "common.schema.json#/definitions/Timestamp"
+    },
+    "producer": {
+      "$ref": "common.schema.json#/definitions/Actor"
+    },
+    "plan": {
+      "$ref": "common.schema.json#/definitions/DocumentRef"
+    },
+    "stepId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "invocationId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "device": {
+      "$ref": "common.schema.json#/definitions/DeviceRef"
+    },
+    "operation": {
+      "$ref": "common.schema.json#/definitions/OperationRef"
+    },
+    "eventType": {
+      "type": "string",
+      "enum": [
+        "POLICY_EVALUATED",
+        "COMMAND_REQUESTED",
+        "COMMAND_DISPATCHED",
+        "COMMAND_FINISHED",
+        "OBSERVATION_RECORDED",
+        "HUMAN_INTERVENTION",
+        "PLAN_REVISED",
+        "STEP_STATE_CHANGED",
+        "EXECUTION_STATE_CHANGED"
+      ]
+    },
+    "data": {},
+    "artifacts": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/definitions/ArtifactRef"
+      },
+      "minItems": 0
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "eventId",
+    "traceId",
+    "executionId",
+    "sequence",
+    "occurredAt",
+    "recordedAt",
+    "producer",
+    "plan",
+    "eventType",
+    "data",
+    "artifacts"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "eventType": {
+            "const": "POLICY_EVALUATED"
+          }
+        },
+        "required": [
+          "eventType"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "decision": {
+                "type": "string",
+                "enum": [
+                  "ALLOW",
+                  "DENY",
+                  "HOLD",
+                  "REQUIRE_APPROVAL"
+                ]
+              },
+              "policies": {
+                "type": "array",
+                "items": {
+                  "$ref": "common.schema.json#/definitions/DocumentRef"
+                },
+                "minItems": 1
+              },
+              "matchedRuleIds": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "minItems": 0
+              },
+              "approvalRecordIds": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "minItems": 0
+              },
+              "inputHash": {
+                "$ref": "common.schema.json#/definitions/Digest"
+              },
+              "stateSnapshot": {
+                "$ref": "common.schema.json#/definitions/ArtifactRef"
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "decision",
+              "policies",
+              "matchedRuleIds",
+              "approvalRecordIds",
+              "inputHash",
+              "stateSnapshot",
+              "reason"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "stepId",
+          "invocationId",
+          "device",
+          "operation"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "eventType": {
+            "const": "COMMAND_REQUESTED"
+          }
+        },
+        "required": [
+          "eventType"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "input": {
+                "type": "object"
+              },
+              "idempotencyKey": {
+                "type": "string",
+                "minLength": 1
+              },
+              "attempt": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "input",
+              "idempotencyKey",
+              "attempt"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "stepId",
+          "invocationId",
+          "device",
+          "operation"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "eventType": {
+            "const": "COMMAND_DISPATCHED"
+          }
+        },
+        "required": [
+          "eventType"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "input": {
+                "type": "object"
+              },
+              "idempotencyKey": {
+                "type": "string",
+                "minLength": 1
+              },
+              "attempt": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "policyDecisionEventId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "transportMessageId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "capabilityDocument": {
+                "$ref": "common.schema.json#/definitions/DocumentRef"
+              }
+            },
+            "required": [
+              "input",
+              "idempotencyKey",
+              "attempt",
+              "policyDecisionEventId",
+              "transportMessageId",
+              "capabilityDocument"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "stepId",
+          "invocationId",
+          "device",
+          "operation"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "eventType": {
+            "const": "COMMAND_FINISHED"
+          }
+        },
+        "required": [
+          "eventType"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "outcome": {
+                "type": "string",
+                "enum": [
+                  "SUCCEEDED",
+                  "FAILED",
+                  "CANCELLED",
+                  "UNKNOWN"
+                ]
+              },
+              "output": {},
+              "error": {
+                "$ref": "common.schema.json#/definitions/Error"
+              },
+              "transportMessageId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "durationMs": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "outcome",
+              "transportMessageId",
+              "durationMs"
+            ],
+            "additionalProperties": false,
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "outcome": {
+                      "const": "SUCCEEDED"
+                    }
+                  },
+                  "required": [
+                    "outcome"
+                  ]
+                },
+                "then": {
+                  "required": [
+                    "output"
+                  ],
+                  "not": {
+                    "required": [
+                      "error"
+                    ]
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "outcome": {
+                      "enum": [
+                        "FAILED",
+                        "UNKNOWN"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "outcome"
+                  ]
+                },
+                "then": {
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        "required": [
+          "stepId",
+          "invocationId",
+          "device",
+          "operation"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "eventType": {
+            "const": "OBSERVATION_RECORDED"
+          }
+        },
+        "required": [
+          "eventType"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "snapshot": {
+                "$ref": "common.schema.json#/definitions/ArtifactRef"
+              }
+            },
+            "required": [
+              "snapshot"
+            ],
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "eventType": {
+            "const": "HUMAN_INTERVENTION"
+          }
+        },
+        "required": [
+          "eventType"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "PAUSE",
+                  "STOP",
+                  "RESUME",
+                  "TAKE_OVER"
+                ]
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              },
+              "approvalRecordId": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "action",
+              "reason"
+            ],
+            "additionalProperties": false
+          },
+          "producer": {
+            "properties": {
+              "kind": {
+                "const": "HUMAN"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "eventType": {
+            "const": "PLAN_REVISED"
+          }
+        },
+        "required": [
+          "eventType"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "replacement": {
+                "$ref": "common.schema.json#/definitions/DocumentRef"
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "replacement",
+              "reason"
+            ],
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "eventType": {
+            "const": "STEP_STATE_CHANGED"
+          }
+        },
+        "required": [
+          "eventType"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "PENDING",
+                  "RUNNING",
+                  "SUCCEEDED",
+                  "FAILED",
+                  "SKIPPED",
+                  "HELD",
+                  "CANCELLED"
+                ]
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "state",
+              "reason"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "stepId"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "eventType": {
+            "const": "EXECUTION_STATE_CHANGED"
+          }
+        },
+        "required": [
+          "eventType"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "PENDING",
+                  "RUNNING",
+                  "SUCCEEDED",
+                  "FAILED",
+                  "HELD",
+                  "CANCEL_REQUESTED",
+                  "CANCELLED"
+                ]
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "state",
+              "reason"
+            ],
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "eventType": {
+            "const": "OBSERVATION_RECORDED"
+          }
+        },
+        "required": [
+          "eventType"
+        ]
+      },
+      "then": {
+        "required": [
+          "device"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "eventType": {
+            "enum": [
+              "POLICY_EVALUATED",
+              "COMMAND_DISPATCHED",
+              "COMMAND_FINISHED",
+              "OBSERVATION_RECORDED",
+              "STEP_STATE_CHANGED",
+              "EXECUTION_STATE_CHANGED"
+            ]
+          }
+        },
+        "required": [
+          "eventType"
+        ]
+      },
+      "then": {
+        "properties": {
+          "producer": {
+            "properties": {
+              "kind": {
+                "const": "SERVICE"
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

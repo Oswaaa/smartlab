@@ -268,6 +268,7 @@ public class PrepareTaskStartTool implements OperatorTool {
             case "SUCCEEDED" -> "已完成";
             case "FAILED" -> "已失败";
             case "TERMINATED" -> "已终止";
+            case "ABORTED" -> "已终止";
             default -> status;
         };
     }

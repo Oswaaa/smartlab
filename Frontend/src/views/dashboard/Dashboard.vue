@@ -4,7 +4,7 @@
       <header class="dashboard-top-bar">
         <div class="header-left-meta">
           <h1 class="page-title">首页</h1>
-          <span :class="['status-pill', mqttStatusTagClass]">
+          <span :class="['status-pill', mqttStatusTagClass]" :title="mqttStatusQueryNotice">
             <i class="pulse-dot"></i> MQTT {{ mqttStatusLabel }}
           </span>
           <span class="clock-tag">{{ currentTime }}</span>
@@ -38,6 +38,10 @@
       <div v-if="showMqttAlert" class="mqtt-inline-alert">
         <i class="alert-icon">!</i>
         <span>{{ mqttAlertTitle }}</span>
+      </div>
+      <div v-else-if="showMqttQueryNotice" class="mqtt-inline-alert mqtt-query-alert">
+        <i class="alert-icon">i</i>
+        <span>{{ mqttStatusQueryNotice }}</span>
       </div>
 
       <div class="dashboard-center-grid">
@@ -98,8 +102,8 @@
           <section v-if="currentDevice" class="side-device-card">
             <div class="side-section-head">
               <span>当前设备</span>
-              <span :class="['status-pill', currentDevice.isOnline ? 'online' : 'offline']">
-                {{ currentDevice.isOnline ? '在线' : '离线' }}
+              <span :class="['status-pill', currentDeviceOnline ? 'online' : 'offline']">
+                {{ currentDeviceOnline ? '在线' : '离线' }}
               </span>
             </div>
             <table class="meta-table-dense">
@@ -166,9 +170,11 @@ import WorkflowAgentChat from './components/WorkflowAgentChat.vue'
 import InstanceMonitorDialog from './components/InstanceMonitorDialog.vue'
 import { normalizeModel } from '../device/components/deviceInstance/normalizers'
 import { useAgentConversationStore } from '../../stores/agentConversationStore'
+import { useDeviceSnapshotStore } from '../../stores/deviceSnapshotStore'
 
 const router = useRouter()
 const agentStore = useAgentConversationStore()
+const deviceSnapshotStore = useDeviceSnapshotStore()
 
 const currentTime = ref('')
 let timer: number | undefined
@@ -190,9 +196,19 @@ const devices = ref<any[]>([])
 const runningTasks = ref<any[]>([])
 const modelMap = ref<Record<string, any>>({})
 const mqttStatus = ref<any>(null)
+const mqttStatusQueryFailures = ref(0)
+const mqttStatusQueryUnavailable = ref(false)
+const mqttStatusQueryForbidden = ref(false)
+const mqttStatusQueryNotice = ref('')
+const MQTT_STATUS_FAILURE_LIMIT = 3
+let mqttStatusRequestInFlight = false
 
 const currentDevice = ref<any>(null)
-const liveSnapshot = ref<any>(null)
+const liveSnapshot = computed(() => deviceSnapshotStore.snapshotOf(currentDevice.value?.instanceId))
+const currentDeviceOnline = computed(() => liveSnapshot.value?.onlineStatus
+  ? String(liveSnapshot.value.onlineStatus).toUpperCase() === 'ONLINE'
+  : currentDevice.value?.isOnline === true || currentDevice.value?.onlineStatus === 'ONLINE')
+let releaseCurrentDeviceSnapshot: (() => void) | null = null
 
 /* 居中监控弹窗 */
 const monitorVisible = ref(false)
@@ -200,24 +216,31 @@ const monitorInstance = ref<any>(null)
 const monitorModels = computed(() => Object.values(modelMap.value || {}).map((m: any) => normalizeModel(m)))
 
 const mqttStatusLabel = computed(() => {
-  if (mqttStatus.value == null) return '查询中'
+  if (mqttStatusQueryUnavailable.value) return '状态未知'
+  if (mqttStatusQueryForbidden.value) return '无权查询'
+  if (mqttStatus.value == null) return mqttStatusQueryFailures.value > 0 ? '查询失败' : '查询中'
   if (mqttStatus.value.enabled === false) return '未启用'
-  if (mqttStatus.value.connected) return '已连接'
+  if (mqttStatus.value.connected === true) return '已连接'
   const status = mqttStatus.value.status || 'UNKNOWN'
   if (status === 'CONNECTING') return '连接中'
   if (status === 'NOT_STARTED') return '未启动'
-  return '未连接'
+  if (mqttStatus.value.connected === false || status === 'DISCONNECTED') return '未连接'
+  return '状态未知'
 })
 
 const mqttStatusTagClass = computed(() => {
-  if (mqttStatus.value == null) return 'pending'
+  if (mqttStatusQueryUnavailable.value || mqttStatusQueryForbidden.value || mqttStatus.value == null) return 'pending'
   if (mqttStatus.value.enabled === false) return 'offline'
-  return mqttStatus.value.connected ? 'online' : 'busy'
+  if (mqttStatus.value.connected === true) return 'online'
+  return mqttStatus.value.connected === false ? 'busy' : 'pending'
 })
 
-const showMqttAlert = computed(() => mqttStatus.value != null
+const showMqttAlert = computed(() => !mqttStatusQueryUnavailable.value
+  && !mqttStatusQueryForbidden.value
+  && mqttStatus.value != null
   && mqttStatus.value.enabled !== false
   && mqttStatus.value.connected === false)
+const showMqttQueryNotice = computed(() => mqttStatusQueryUnavailable.value || mqttStatusQueryForbidden.value)
 
 const mqttAlertTitle = computed(() => {
   const broker = mqttStatus.value?.broker || '未配置 broker'
@@ -329,15 +352,12 @@ const displayDeviceNodes = computed(() => {
   })
 })
 
-const selectDevice = async (device: any) => {
+const selectDevice = (device: any) => {
   currentDevice.value = JSON.parse(JSON.stringify(device))
-  liveSnapshot.value = null
-  try {
-    const res = await axios.get(`/api/device/instance/snapshot/${device.instanceId}`)
-    if (res.data?.success) {
-      liveSnapshot.value = res.data.data
-    }
-  } catch {}
+  releaseCurrentDeviceSnapshot?.()
+  releaseCurrentDeviceSnapshot = device?.instanceId
+    ? deviceSnapshotStore.acquire(device.instanceId)
+    : null
 }
 
 /* 点击卡片：右侧当前设备栏照旧更新，同时弹出居中监控窗口 */
@@ -401,18 +421,43 @@ const loadSceneDetails = async (sceneId: number | null) => {
 }
 
 const fetchMqttStatus = async () => {
+  if (mqttStatusRequestInFlight) return
+  mqttStatusRequestInFlight = true
   try {
     const res = await axios.get('/api/adapter/protocol/mqtt/status')
-    if (res.data?.success) {
-      mqttStatus.value = res.data.data || { status: 'UNKNOWN', connected: false }
+    if (res.data?.success === true) {
+      mqttStatus.value = res.data.data || { status: 'UNKNOWN', connected: null }
+      mqttStatusQueryFailures.value = 0
+      mqttStatusQueryUnavailable.value = false
+      mqttStatusQueryForbidden.value = false
+      mqttStatusQueryNotice.value = ''
+      return
     }
+    recordMqttStatusQueryFailure(res.data?.message || '状态接口未返回有效结果')
   } catch (err: any) {
-    mqttStatus.value = {
-      enabled: true,
-      status: 'UNKNOWN',
-      connected: false,
-      lastError: err?.response?.data?.message || '无法获取 MQTT 状态'
+    if (axios.isCancel(err) || err?.code === 'ERR_CANCELED') return
+    const code = err?.response?.status
+    if (code === 401) return // 全局拦截器负责登录过期和跳转
+    if (code === 403) {
+      mqttStatusQueryFailures.value = 0
+      mqttStatusQueryUnavailable.value = false
+      mqttStatusQueryForbidden.value = true
+      mqttStatusQueryNotice.value = '当前账号无权查询 MQTT 状态'
+      return
     }
+    recordMqttStatusQueryFailure(err?.response?.data?.message || err?.message || '无法获取 MQTT 状态')
+  } finally {
+    mqttStatusRequestInFlight = false
+  }
+}
+
+const recordMqttStatusQueryFailure = (message: string) => {
+  mqttStatusQueryForbidden.value = false
+  mqttStatusQueryFailures.value += 1
+  mqttStatusQueryNotice.value = message
+  if (mqttStatusQueryFailures.value >= MQTT_STATUS_FAILURE_LIMIT) {
+    mqttStatusQueryUnavailable.value = true
+    mqttStatusQueryNotice.value = `MQTT 状态查询连续失败 ${MQTT_STATUS_FAILURE_LIMIT} 次：${message}`
   }
 }
 
@@ -471,6 +516,8 @@ onMounted(() => {
 onUnmounted(() => {
   if (timer) window.clearInterval(timer)
   if (mqttTimer) window.clearInterval(mqttTimer)
+  releaseCurrentDeviceSnapshot?.()
+  releaseCurrentDeviceSnapshot = null
   if (canvasObserver) {
     canvasObserver.disconnect()
     canvasObserver = null
@@ -568,6 +615,13 @@ onUnmounted(() => {
   align-items: center;
   gap: 8px;
 }
+
+.mqtt-inline-alert.mqtt-query-alert {
+  background: #eff6ff;
+  border-bottom-color: #bfdbfe;
+  color: #1d4ed8;
+}
+.mqtt-query-alert .alert-icon { background: #3b82f6; }
 
 .alert-icon {
   display: inline-flex;

@@ -9,10 +9,17 @@ import com.smartlab.management.dto.workflow.WorkflowModelDocuments;
 import com.smartlab.management.dto.workflow.WorkflowPreparationResponse;
 import com.smartlab.management.dto.workflow.WorkflowSimulateRequest;
 import com.smartlab.management.dto.workflow.WorkflowSimulationReport;
+import com.smartlab.management.entity.resource.device.DeviceInstances;
+import com.smartlab.management.service.db.resource.device.DeviceInstanceService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 @Service
 public class WorkflowSimulationService {
@@ -21,14 +28,26 @@ public class WorkflowSimulationService {
 
     private final WorkflowService workflowService;
     private final WorkflowTriggerPathSimulator pathSimulator;
+    private final WorkflowStructureWalker structureWalker;
+    private final DeviceInstanceService deviceInstanceService;
     private final int stateBudget;
 
+    @Autowired
     public WorkflowSimulationService(WorkflowService workflowService,
                                      WorkflowTriggerPathSimulator pathSimulator,
+                                     WorkflowStructureWalker structureWalker,
+                                     DeviceInstanceService deviceInstanceService,
                                      @Value("${smartlab.workflow.simulation-state-budget:20000}") int stateBudget) {
         this.workflowService = workflowService;
         this.pathSimulator = pathSimulator;
+        this.structureWalker = structureWalker;
+        this.deviceInstanceService = deviceInstanceService;
         this.stateBudget = stateBudget;
+    }
+
+    WorkflowSimulationService(WorkflowService workflowService, WorkflowTriggerPathSimulator pathSimulator,
+                              int stateBudget) {
+        this(workflowService, pathSimulator, null, null, stateBudget);
     }
 
     public WorkflowSimulationReport simulate(WorkflowSimulateRequest request) {
@@ -39,6 +58,7 @@ public class WorkflowSimulationService {
 
         WorkflowModelDocument document = request.document();
         Long flowModelId = request.flowModelId();
+        com.fasterxml.jackson.databind.JsonNode interfaceConnections = null;
         WorkflowDefinitionCompiler.CompiledWorkflow compiled;
         if (document != null) {
             WorkflowPreparationResponse validated = workflowService.validate(document);
@@ -48,6 +68,7 @@ public class WorkflowSimulationService {
                 return failed(validatedId, blocking);
             }
             WorkflowDetailResponse definition = validated.definition();
+            interfaceConnections = definition == null ? document.getInterfaceConnections() : definition.getInterfaceConnections();
             WorkflowModelDocument compileDocument = definition == null
                     ? WorkflowModelDocuments.sanitizeDocument(document)
                     : WorkflowModelDocuments.toDocument(definition);
@@ -73,10 +94,43 @@ public class WorkflowSimulationService {
                 return failed(flowModelId, List.of(issue("SIM_FAILED", "", error.getMessage(),
                         "根据错误修复流程后重试")));
             }
+            interfaceConnections = definition.getInterfaceConnections();
         }
 
+        Map<Long, DeviceInstances> temporaryInstances = new LinkedHashMap<>();
         try {
-            WorkflowTriggerPathSimulator.SimulationResult result = pathSimulator.simulate(compiled, stateBudget);
+            Long rootFlowModelId = flowModelId;
+            Set<Long> subflowStack = rootFlowModelId == null || rootFlowModelId <= 0
+                    ? Set.of() : Set.of(rootFlowModelId);
+            WorkflowTriggerPathSimulator.SimulationContext context = structureWalker == null || deviceInstanceService == null
+                    ? null : new WorkflowTriggerPathSimulator.SimulationContext(
+                    rootFlowModelId, interfaceConnections,
+                    (probeFlowId, probeWorkflow, connections, nodeIdRef, node) -> {
+                        long modelId = node.path("deviceModelId").asLong(0);
+                        if (modelId <= 0) return WorkflowTriggerPathSimulator.DeviceProbeResult.failed(issue(
+                                "SIM_DEVICE_PROBE_FAILED", String.valueOf(nodeIdRef),
+                                "DEV_NODE 缺少有效 deviceModelId", "检查设备节点绑定的设备模型"));
+                        DeviceInstances instance = temporaryInstances.computeIfAbsent(modelId,
+                                id -> deviceInstanceService.createTemporary(id));
+                        Map<Long, DeviceInstances> instances = Map.of(modelId, instance);
+                        return structureWalker.probeDeviceForSimulation(probeFlowId, probeWorkflow, connections,
+                                nodeIdRef, node, instances,
+                                Instant.now().plusSeconds(DEVICE_PROBE_BUDGET_SECONDS));
+                    }, subflowId -> {
+                        WorkflowDetailResponse childDefinition = workflowService.getDefinition(subflowId);
+                        if (childDefinition == null) return null;
+                        WorkflowPreparationResponse childValidation = workflowService.validate(
+                                WorkflowModelDocuments.toDocument(childDefinition));
+                        if (!blocking(childValidation.issues()).isEmpty()) {
+                            throw new IllegalStateException("子流程校验未通过："
+                                    + blocking(childValidation.issues()).get(0).message());
+                        }
+                        return new WorkflowTriggerPathSimulator.SubflowDefinition(subflowId,
+                                workflowService.compileDefinition(subflowId),
+                                childDefinition.getInterfaceConnections());
+                    }, subflowStack);
+            WorkflowTriggerPathSimulator.SimulationResult result = pathSimulator.simulate(compiled, stateBudget,
+                    Map.of(), context);
             List<String> primaryPath = !result.successfulPaths().isEmpty()
                     ? result.successfulPaths().get(0)
                     : !result.expectedFailurePaths().isEmpty() ? result.expectedFailurePaths().get(0)
@@ -88,6 +142,16 @@ public class WorkflowSimulationService {
         } catch (RuntimeException error) {
             return failed(flowModelId, List.of(issue("SIM_FAILED", "", error.getMessage(),
                     "根据错误修复流程后重试")));
+        } finally {
+            for (DeviceInstances instance : temporaryInstances.values()) {
+                if (instance != null && instance.getId() != null) {
+                    try {
+                        deviceInstanceService.deleteTemporary(instance.getId());
+                    } catch (RuntimeException ignored) {
+                        // Keep cleanup best-effort so it does not hide the simulation result.
+                    }
+                }
+            }
         }
     }
 

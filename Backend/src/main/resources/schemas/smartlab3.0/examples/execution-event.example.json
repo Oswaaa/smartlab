@@ -1,0 +1,46 @@
+{
+  "schemaVersion": "3.0.0",
+  "eventId": "event-request-1",
+  "traceId": "trace-1",
+  "executionId": "run-1",
+  "sequence": 1,
+  "occurredAt": "2026-11-08T18:00:00+08:00",
+  "recordedAt": "2026-11-08T18:00:00+08:00",
+  "producer": {
+    "kind": "SERVICE",
+    "id": "example-executor"
+  },
+  "plan": {
+    "documentId": "example-plan",
+    "revision": 1,
+    "contentHash": "ad7131ed81fe6600c9f6da11df784687847820e34f92780569ab8a5d9f81f3e8"
+  },
+  "stepId": "heat",
+  "invocationId": "invoke-1",
+  "device": {
+    "deviceId": "example-heater-01",
+    "adapter": {
+      "adapterId": "example-heater",
+      "version": "demo-1",
+      "contentHash": "a62a20265c80f5ad11a71e1b148e727bd028a3c111a9effcf9f115640084e4e4"
+    },
+    "devicePoint": "heater-01"
+  },
+  "operation": {
+    "adapter": {
+      "adapterId": "example-heater",
+      "version": "demo-1",
+      "contentHash": "a62a20265c80f5ad11a71e1b148e727bd028a3c111a9effcf9f115640084e4e4"
+    },
+    "commandName": "set_temperature"
+  },
+  "eventType": "COMMAND_REQUESTED",
+  "data": {
+    "input": {
+      "targetC": 40
+    },
+    "idempotencyKey": "run-1-heat",
+    "attempt": 1
+  },
+  "artifacts": []
+}

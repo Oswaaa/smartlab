@@ -41,6 +41,7 @@
             <el-option label="已完成" value="SUCCEEDED" />
             <el-option label="失败" value="FAILED" />
             <el-option label="已终止" value="TERMINATED" />
+            <el-option label="已终止" value="ABORTED" />
           </el-select>
           <el-select
             v-model="taskExecutionKindFilter"
@@ -318,7 +319,8 @@ const taskSummary = ref({
   running: 0,
   succeeded: 0,
   failed: 0,
-  terminated: 0
+  terminated: 0,
+  aborted: 0
 })
 const processTemplates = ref<WorkflowTemplate[]>([])
 const loadingWorkflows = ref(false)
@@ -585,7 +587,8 @@ const fetchTaskSummary = async (silent = false) => {
         running: res.data.data?.running || 0,
         succeeded: res.data.data?.succeeded || 0,
         failed: res.data.data?.failed || 0,
-        terminated: res.data.data?.terminated || 0
+        terminated: res.data.data?.terminated || 0,
+        aborted: res.data.data?.aborted || 0
       }
     }
   } catch (error) {
@@ -667,6 +670,7 @@ const getStatusType = (status: string) => {
     case 'FAILED': return 'danger'
     case 'TERMINATING': return 'warning'
     case 'TERMINATED': return 'warning'
+    case 'ABORTED': return 'warning'
     default: return 'info'
   }
 }
@@ -680,6 +684,7 @@ const getStatusLabel = (status: string) => {
     case 'PAUSED': return '已暂停'
     case 'TERMINATING': return '终止中'
     case 'TERMINATED': return '已终止'
+    case 'ABORTED': return '已终止'
     default: return status
   }
 }
@@ -711,7 +716,7 @@ const fetchEffectiveConstraints = async (taskId = activeTask.value?.id, silent =
   }
 }
 
-const TERMINAL_TASK_STATUSES = new Set(['SUCCEEDED', 'FAILED', 'TERMINATED'])
+const TERMINAL_TASK_STATUSES = new Set(['SUCCEEDED', 'FAILED', 'TERMINATED', 'ABORTED'])
 const RUNTIME_REFRESH_DEBOUNCE_MS = 200
 
 let taskEventSource: EventSource | null = null

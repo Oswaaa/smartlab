@@ -812,7 +812,7 @@ const chartBoxHeight = computed(() => {
 const isSelectedTaskFinished = computed(() => {
   if (!selectedTask.value) return false
   return Boolean(selectedTask.value.endTime) ||
-    ['COMPLETED', 'FAILED', 'TERMINATED', 'CANCELLED', 'SUCCEEDED'].includes(String(selectedTask.value.taskStatus || '').toUpperCase())
+    ['COMPLETED', 'FAILED', 'TERMINATED', 'ABORTED', 'CANCELLED', 'SUCCEEDED'].includes(String(selectedTask.value.taskStatus || '').toUpperCase())
 })
 const isTaskNotStarted = computed(() => {
   return Boolean(selectedTask.value && !selectedTask.value.startTime)

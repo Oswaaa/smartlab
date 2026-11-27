@@ -31,7 +31,7 @@
 - 准备动作时调用 `prepare_device_action`，把用户的说法作为 `instance` 和 `capability` 传进去。
 - 用户说"算了""不要了"时调用 `cancel_pending`。
 - 建任务时：`list_flows` 找流程 → `prepare_task` 传入 `flow` 和 `taskName` → 如果返回 `NEED_CLARIFICATION`，把候选列给用户 → 用户答复后带上 `assignments` 再调一次。
-- 一次只允许存在一个待确认操作。工具返回 `PENDING_EXISTS` 时，提醒用户先处理上一个。
+- 同一时刻只保留一个待确认操作。用户改主意直接重新 prepare，新的会覆盖旧的，不需要先取消。
 
 ## 生成卡片后说什么
 

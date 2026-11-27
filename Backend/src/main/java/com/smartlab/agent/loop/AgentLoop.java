@@ -29,8 +29,10 @@ import com.smartlab.agent.skill.WorkflowGenerationSkill;
 import com.smartlab.agent.tool.AgentDocuments;
 import com.smartlab.agent.tool.AgentTool;
 import com.smartlab.agent.tool.GetDeviceModelTool;
+import com.smartlab.agent.tool.GetWorkflowModelTool;
 import com.smartlab.agent.tool.ListDeviceCatalogTool;
 import com.smartlab.agent.tool.ListWorkflowCatalogTool;
+import com.smartlab.agent.tool.PatchWorkflowTool;
 import com.smartlab.agent.tool.SaveDraftTool;
 import com.smartlab.agent.tool.SimulateWorkflowTool;
 import com.smartlab.agent.tool.ValidateWorkflowTool;
@@ -42,10 +44,16 @@ import com.smartlab.management.entity.resource.device.DeviceModels;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -139,6 +147,7 @@ public class AgentLoop {
         if (!properties.llmConfigured()) throw new IllegalStateException(properties.missingConfigurationMessage());
 
         RunState state = new RunState(logListener);
+        state.currentDraftNode = session.currentWorkflowDraft();
         state.restore(session.messages());
         state.currentUserText = prompt.trim();
         state.flowIntentSeen = state.looksLikeFlowRequest();
@@ -210,6 +219,18 @@ public class AgentLoop {
                 return build(null, state, text, session, null);
             }
 
+            // 模型核对目录后判定实验室做不了：这是它的结论，按拒绝收尾，不能再催它把流程画完
+            String rejection = rejectionReason(text);
+            if (rejection != null && state.deviceCatalogFetched && state.workflowCatalogFetched) {
+                String summary = "当前实验室无法完成这个流程" + (rejection.isBlank() ? "" : "：" + rejection)
+                        + "。本次没有生成流程草稿。";
+                state.log(round, "done", "判定无法完成", summary, null);
+                session.setCurrentWorkflowDraft(null);
+                if (session.pending() instanceof PendingAction.FlowDraft) session.clearPending();
+                session.resetMessages(messages);
+                return build(null, state, summary, session, null);
+            }
+
             // 画流程途中模型停下来讲话了，补一句让它继续（老行为）
             // 设备动作是另一套口径：不能拿"按第 7 步 simulate_workflow"去催它。
             boolean deviceTurn = state.looksLikeDeviceCommand();
@@ -222,6 +243,20 @@ public class AgentLoop {
         }
 
         session.resetMessages(messages);
+        // 轮次耗尽时模型往往还在改稿，最后一版可能已经被改坏；交出最近一次校验与走图都通过的版本，
+        // 并在说明里提示用户重点核对，而不是让整轮工作作废
+        if (state.lastVerifiedDraft != null && !state.looksLikeDeviceCommand()) {
+            ObjectNode wrapped = JsonNodeSupport.objectNode();
+            wrapped.set("document", state.lastVerifiedDraft.deepCopy());
+            JsonNode carded = prepareFlowDraft(wrapped, context, state, maxRounds());
+            if (carded != null) {
+                String summary = "已达到最大轮次，交出的是最近一次校验和走图都通过的版本"
+                        + (state.flowDraftName == null || state.flowDraftName.isBlank() ? "" : "「" + state.flowDraftName + "」")
+                        + "，之后的修改没有完成校验和走图，请在卡片上逐步核对后再保存。";
+                state.log(maxRounds(), "done", "交出最近合格版本", summary, null);
+                return build(null, state, summary, session, null);
+            }
+        }
         PendingAction pending = session.pending();
         if (pending != null) {
             // 轮次用完但卡片已经生成，照样把它交出去
@@ -247,9 +282,68 @@ public class AgentLoop {
             return error("未注册的工具: " + name);
         }
         JsonNode arguments = parseArguments(call.argumentsJson());
+        boolean patchFromClean = false;
+
+        if (ValidateWorkflowTool.NAME.equals(name)) {
+            JsonNode docNode = AgentDocuments.extractDocumentNode(arguments);
+            if (docNode != null) {
+                state.currentDraftNode = docNode.deepCopy();
+                if (context != null && context.session() != null) {
+                    context.session().setCurrentWorkflowDraft(state.currentDraftNode);
+                }
+            }
+        } else if (PatchWorkflowTool.NAME.equals(name)) {
+            JsonNode base = state.currentDraftNode != null ? state.currentDraftNode
+                    : (context != null && context.session() != null ? context.session().currentWorkflowDraft() : null);
+            patchFromClean = base != null && Objects.equals(draftKey(base), state.validatedKey);
+            String revertTo = arguments.path("revertTo").asText("").trim();
+            try {
+                ObjectNode patched;
+                if (!revertTo.isEmpty()) {
+                    JsonNode target = state.revertTarget(revertTo);
+                    if (target == null) {
+                        return error("没有可退回的版本：" + revertTo + "。LAST_CLEAN 需要此前有过一次无 blocking 的校验，"
+                                + "LAST_VERIFIED 还需要同一版本走图通过");
+                    }
+                    patched = (ObjectNode) target.deepCopy();
+                    state.trace.add(name + " 退回 " + revertTo);
+                    state.log(round, "gate", "退回草稿版本", revertTo, null);
+                } else {
+                    patched = AgentDocuments.applyWorkflowPatch(base, arguments);
+                }
+                state.currentDraftNode = patched;
+                if (context != null && context.session() != null) {
+                    context.session().setCurrentWorkflowDraft(patched);
+                }
+                ObjectNode wrapped = JsonNodeSupport.objectNode();
+                wrapped.set("document", patched);
+                arguments = wrapped;
+            } catch (RuntimeException patchEx) {
+                state.trace.add(name + " 失败");
+                String msg = patchEx.getMessage() == null ? "patch_workflow 执行失败" : patchEx.getMessage();
+                state.log(round, "tool_error", name, msg, null);
+                return error(msg);
+            }
+        } else if (SimulateWorkflowTool.NAME.equals(name) || SaveDraftTool.NAME.equals(name)) {
+            JsonNode docNode = AgentDocuments.extractDocumentNode(arguments);
+            if (docNode != null) {
+                state.currentDraftNode = docNode.deepCopy();
+                if (context != null && context.session() != null) {
+                    context.session().setCurrentWorkflowDraft(state.currentDraftNode);
+                }
+            } else {
+                JsonNode cached = state.currentDraftNode != null ? state.currentDraftNode
+                        : (context != null && context.session() != null ? context.session().currentWorkflowDraft() : null);
+                if (cached != null) {
+                    ObjectNode wrapped = JsonNodeSupport.objectNode();
+                    wrapped.set("document", cached.deepCopy());
+                    arguments = wrapped;
+                }
+            }
+        }
 
         if (SaveDraftTool.NAME.equals(name)) {
-            String blocked = state.saveBlockReason();
+            String blocked = state.saveBlockReason(tools.containsKey(SimulateWorkflowTool.NAME));
             if (blocked != null) {
                 // 模型已经在试着存草稿，说明这条路是"画流程"，后面该催它补齐前置步骤
                 state.flowIntentSeen = true;
@@ -284,6 +378,9 @@ public class AgentLoop {
             JsonNode result = tool.execute(arguments, context);
             state.trace.add(name);
             state.mark(tool, result);
+            if (patchFromClean && result.isObject() && result.path("blocking").asBoolean(false)) {
+                ((ObjectNode) result).set("regression", regressionNotice(state));
+            }
             return result;
         } catch (RuntimeException exception) {
             state.trace.add(name + " 失败");
@@ -624,6 +721,7 @@ public class AgentLoop {
         int lastDeviceCatalog = lastIndexWith(turns, ListDeviceCatalogTool.NAME);
         int lastWorkflowCatalog = lastIndexWith(turns, ListWorkflowCatalogTool.NAME);
         int lastValidate = lastIndexWith(turns, ValidateWorkflowTool.NAME);
+        int lastPatch = lastIndexWith(turns, PatchWorkflowTool.NAME);
         int lastSimulate = lastIndexWith(turns, SimulateWorkflowTool.NAME);
         int lastSave = lastIndexWith(turns, SaveDraftTool.NAME);
         List<LlmMessage> kept = new ArrayList<>();
@@ -641,9 +739,11 @@ public class AgentLoop {
             Turn turn = turns.get(index);
             boolean keep = keepUserTurns.contains(index)
                     || turn.hasTool(GetDeviceModelTool.NAME)
+                    || turn.hasTool(GetWorkflowModelTool.NAME)
                     || (turn.hasTool(ListDeviceCatalogTool.NAME) && index == lastDeviceCatalog)
                     || (turn.hasTool(ListWorkflowCatalogTool.NAME) && index == lastWorkflowCatalog)
                     || (turn.hasTool(ValidateWorkflowTool.NAME) && index == lastValidate)
+                    || (turn.hasTool(PatchWorkflowTool.NAME) && index == lastPatch && index > lastValidate)
                     || (turn.hasTool(SimulateWorkflowTool.NAME) && index == lastSimulate)
                     || (turn.hasTool(SaveDraftTool.NAME) && index == lastSave)
                     || turn.hasUnknownTools()
@@ -737,32 +837,20 @@ public class AgentLoop {
 
         boolean hasUnknownTools() {
             for (String name : toolNames) {
-                if (!ListDeviceCatalogTool.NAME.equals(name)
-                        && !ListWorkflowCatalogTool.NAME.equals(name)
-                        && !GetDeviceModelTool.NAME.equals(name)
-                        && !ValidateWorkflowTool.NAME.equals(name)
-                        && !SimulateWorkflowTool.NAME.equals(name)
-                        && !SaveDraftTool.NAME.equals(name)) {
-                    return true;
-                }
+                if (!FLOW_TOOLS.contains(name)) return true;
             }
             return false;
         }
 
         boolean isDeviceTurn() {
-            for (String name : toolNames) {
-                if (!ListDeviceCatalogTool.NAME.equals(name)
-                        && !ListWorkflowCatalogTool.NAME.equals(name)
-                        && !GetDeviceModelTool.NAME.equals(name)
-                        && !ValidateWorkflowTool.NAME.equals(name)
-                        && !SimulateWorkflowTool.NAME.equals(name)
-                        && !SaveDraftTool.NAME.equals(name)) {
-                    return true;
-                }
-            }
-            return false;
+            return hasUnknownTools();
         }
     }
+
+    private static final Set<String> FLOW_TOOLS = Set.of(
+            ListDeviceCatalogTool.NAME, ListWorkflowCatalogTool.NAME, GetDeviceModelTool.NAME,
+            GetWorkflowModelTool.NAME, ValidateWorkflowTool.NAME, PatchWorkflowTool.NAME,
+            SimulateWorkflowTool.NAME, SaveDraftTool.NAME);
 
     // ------------------------------------------------------------------ 运行态
 
@@ -777,6 +865,12 @@ public class AgentLoop {
         boolean workflowCatalogFetched;
         Boolean lastValidateClean;
         Boolean lastSimulateWalkable;
+        /** 分别通过校验、走图的草稿指纹，保存门槛要求两者都等于当前草稿。 */
+        String validatedKey;
+        String walkableKey;
+        /** 最近一份校验无 blocking 的草稿，以及最近一份校验与走图都通过的草稿，供退回与兜底。 */
+        JsonNode lastCleanDraft;
+        JsonNode lastVerifiedDraft;
         boolean deviceToolUsed;
         /**
          * 本轮已经动过 prepare_device_action（成不成功都算）。
@@ -795,6 +889,7 @@ public class AgentLoop {
          */
         boolean taskAwaitingUser;
         JsonNode savedResult;
+        JsonNode currentDraftNode;
         /**
          * 本轮已经有一份流程草稿被转成了确认卡片（还没落库）。
          *
@@ -821,8 +916,12 @@ public class AgentLoop {
                     switch (call.name()) {
                         case ListDeviceCatalogTool.NAME -> deviceCatalogFetched = true;
                         case ListWorkflowCatalogTool.NAME -> workflowCatalogFetched = true;
-                        case ValidateWorkflowTool.NAME -> {
+                        case ValidateWorkflowTool.NAME, PatchWorkflowTool.NAME -> {
                             if (lastValidateClean == null) lastValidateClean = Boolean.TRUE;
+                        }
+                        case GetDeviceModelTool.NAME, GetWorkflowModelTool.NAME, SimulateWorkflowTool.NAME,
+                             SaveDraftTool.NAME -> {
+                            // 流程工具：校验结论记在草稿指纹上，跨轮次不沿用
                         }
                         default -> deviceToolUsed = true;
                     }
@@ -834,7 +933,7 @@ public class AgentLoop {
             String name = tool.name();
             if (ListDeviceCatalogTool.NAME.equals(name) && !result.has("error")) deviceCatalogFetched = true;
             if (ListWorkflowCatalogTool.NAME.equals(name) && !result.has("error")) workflowCatalogFetched = true;
-            if (ValidateWorkflowTool.NAME.equals(name)) recordValidate(result);
+            if (ValidateWorkflowTool.NAME.equals(name) || PatchWorkflowTool.NAME.equals(name)) recordValidate(result);
             if (SimulateWorkflowTool.NAME.equals(name)) recordSimulate(result);
             if (SaveDraftTool.NAME.equals(name) && !result.path("error").isTextual()) savedResult = result;
             if (PrepareTaskTool.NAME.equals(name) || PrepareTaskStartTool.NAME.equals(name)) {
@@ -947,19 +1046,44 @@ public class AgentLoop {
                 "打开", "设成", "设置到", "调到", "开到", "转到", "移动到", "启动", "开始");
 
         void recordValidate(JsonNode result) {
-            lastValidateClean = !result.path("blocking").asBoolean(false) && !hasBlockingIssues(result.path("issues"));
+            lastValidateClean = !result.path("error").isTextual()
+                    && !result.path("blocking").asBoolean(false) && !hasBlockingIssues(result.path("issues"));
             lastSimulateWalkable = null;
+            if (lastValidateClean && currentDraftNode != null) {
+                validatedKey = draftKey(currentDraftNode);
+                lastCleanDraft = currentDraftNode.deepCopy();
+            }
         }
 
         void recordSimulate(JsonNode result) {
             lastSimulateWalkable = !result.path("error").isTextual() && result.path("walkable").asBoolean(false);
+            String key = draftKey(currentDraftNode);
+            if (lastSimulateWalkable && key != null) {
+                walkableKey = key;
+                if (key.equals(validatedKey)) lastVerifiedDraft = currentDraftNode.deepCopy();
+            }
         }
 
-        String saveBlockReason() {
+        JsonNode revertTarget(String revertTo) {
+            return switch (revertTo) {
+                case "LAST_CLEAN" -> lastCleanDraft;
+                case "LAST_VERIFIED" -> lastVerifiedDraft;
+                default -> null;
+            };
+        }
+
+        String saveBlockReason(boolean requireSimulate) {
             if (!deviceCatalogFetched) return "保存前必须先成功调用 list_device_catalog";
             if (!workflowCatalogFetched) return "保存前必须先成功调用 list_workflow_catalog";
             if (lastValidateClean == null) return "保存前必须先调用 validate_workflow";
-            if (!lastValidateClean) return "validate_workflow 仍有 blocking issue，不能保存";
+            String key = draftKey(currentDraftNode);
+            if (key == null) return "当前会话没有草稿，先调用 validate_workflow 提交草稿";
+            if (!key.equals(validatedKey)) {
+                return "当前草稿还没有通过校验：最近一次修改之后需要 validate_workflow 或 patch_workflow 无 blocking";
+            }
+            if (requireSimulate && !key.equals(walkableKey)) {
+                return "当前草稿还没有通过 simulate_workflow 走图；修改过草稿后需要重新走图";
+            }
             return null;
         }
 
@@ -1001,6 +1125,53 @@ public class AgentLoop {
 
     private JsonNode error(String message) {
         return JsonNodeSupport.objectNode().put("error", message);
+    }
+
+    private static JsonNode regressionNotice(RunState state) {
+        ObjectNode notice = JsonNodeSupport.objectNode();
+        notice.put("message", "修改前的草稿校验无 blocking，修改后出现了 blocking。");
+        ArrayNode revertable = notice.putArray("revertTo");
+        if (state.lastCleanDraft != null) revertable.add("LAST_CLEAN");
+        if (state.lastVerifiedDraft != null) revertable.add("LAST_VERIFIED");
+        return notice;
+    }
+
+    /**
+     * 识别模型"实验室做不了"的结论：回复中带 {"rejected": true, "reason": "..."}。
+     *
+     * <p>返回 reason（可能为空串）；不是拒绝时返回 null。格式与直接生成时的拒绝约定相同。
+     */
+    static String rejectionReason(String text) {
+        if (text == null || !text.contains("rejected")) return null;
+        int start = text.indexOf('{');
+        while (start >= 0) {
+            int end = text.lastIndexOf('}');
+            while (end > start) {
+                try {
+                    JsonNode node = JsonNodeSupport.MAPPER.readTree(text.substring(start, end + 1));
+                    if (node != null && node.path("rejected").asBoolean(false)) {
+                        return node.path("reason").asText("").trim();
+                    }
+                    break;
+                } catch (Exception notJson) {
+                    end = text.lastIndexOf('}', end - 1);
+                }
+            }
+            start = text.indexOf('{', start + 1);
+        }
+        return null;
+    }
+
+    /** 草稿内容的指纹：校验、走图、复核都记在具体内容上，改过一个字段就要重新过。 */
+    static String draftKey(JsonNode draft) {
+        if (draft == null || draft.isNull() || draft.isMissingNode()) return null;
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(draft.toString().getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException impossible) {
+            return draft.toString();
+        }
     }
 
     private static String summarizeCompletion(LlmCompletion completion) {

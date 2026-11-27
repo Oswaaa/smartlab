@@ -1,0 +1,71 @@
+{
+  "schemaVersion": "3.0.0",
+  "metadata": {
+    "documentId": "example-state",
+    "revision": 1,
+    "title": "演示状态语义",
+    "createdAt": "2026-11-08T18:00:00+08:00",
+    "createdBy": {
+      "kind": "AGENT",
+      "id": "example-agent"
+    }
+  },
+  "adapter": {
+    "adapterId": "example-heater",
+    "version": "demo-1",
+    "contentHash": "a62a20265c80f5ad11a71e1b148e727bd028a3c111a9effcf9f115640084e4e4"
+  },
+  "capabilityDocument": {
+    "documentId": "example-capability",
+    "revision": 1,
+    "contentHash": "b2b7a74b8fdcff9ac2559028c50f0abf14a3461bc22a09a500e520ee9220a569"
+  },
+  "sources": [
+    {
+      "sourceId": "example-driver-manual",
+      "kind": "ADAPTER_MANIFEST",
+      "uri": "urn:smartlab:example:heater-manifest",
+      "version": "demo-1",
+      "contentHash": "0e4674b26742f7d5eb0490cf10eff9566d062f3ec19ce08291f3fc8624ab2237",
+      "locator": "set_temperature"
+    }
+  ],
+  "documentStatus": "READY_FOR_REVIEW",
+  "commandLifecycle": "SMARTLAB_COMMAND_V1",
+  "commandEventBindings": [
+    {
+      "commandName": "set_temperature",
+      "eventName": "temperature_reached",
+      "targetState": "SUCCEEDED",
+      "description": "仅在 messageId 对应当前调用时接受。",
+      "sources": [
+        {
+          "sourceId": "example-driver-manual",
+          "kind": "ADAPTER_MANIFEST",
+          "uri": "urn:smartlab:example:heater-manifest",
+          "version": "demo-1",
+          "contentHash": "0e4674b26742f7d5eb0490cf10eff9566d062f3ec19ce08291f3fc8624ab2237",
+          "locator": "set_temperature"
+        }
+      ]
+    },
+    {
+      "commandName": "set_temperature",
+      "eventName": "command_failed",
+      "targetState": "FAILED",
+      "description": "示例失败回执",
+      "sources": [
+        {
+          "sourceId": "example-driver-manual",
+          "kind": "ADAPTER_MANIFEST",
+          "uri": "urn:smartlab:example:heater-manifest",
+          "version": "demo-1",
+          "contentHash": "0e4674b26742f7d5eb0490cf10eff9566d062f3ec19ce08291f3fc8624ab2237",
+          "locator": "set_temperature"
+        }
+      ]
+    }
+  ],
+  "regions": [],
+  "unknownStatePolicy": "BLOCK_CONTROL"
+}

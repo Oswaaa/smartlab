@@ -1,0 +1,224 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "device-state-machine.schema.json",
+  "title": "Adapter 派生状态语义文档",
+  "description": "解释驱动事件和设备业务状态；不在文档中编写 SEND 等直接执行动作。命令生命周期由系统维护，停止请求和实际停止必须区分。",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "$ref": "common.schema.json#/definitions/SchemaVersion"
+    },
+    "metadata": {
+      "$ref": "common.schema.json#/definitions/DocumentMeta"
+    },
+    "adapter": {
+      "$ref": "common.schema.json#/definitions/AdapterRef"
+    },
+    "capabilityDocument": {
+      "$ref": "common.schema.json#/definitions/DocumentRef"
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/definitions/SourceRef"
+      },
+      "minItems": 1
+    },
+    "commandLifecycle": {
+      "const": "SMARTLAB_COMMAND_V1"
+    },
+    "commandEventBindings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "commandName": {
+            "type": "string",
+            "minLength": 1
+          },
+          "eventName": {
+            "type": "string",
+            "minLength": 1
+          },
+          "targetState": {
+            "type": "string",
+            "enum": [
+              "RUNNING",
+              "SUCCEEDED",
+              "FAILED",
+              "CANCELLED",
+              "UNKNOWN"
+            ]
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "common.schema.json#/definitions/SourceRef"
+            },
+            "minItems": 1
+          }
+        },
+        "required": [
+          "commandName",
+          "eventName",
+          "targetState",
+          "description",
+          "sources"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 0
+    },
+    "regions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "displayName": {
+            "type": "string",
+            "minLength": 1
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "EXCLUSIVE",
+              "MULTI_ACTIVE"
+            ]
+          },
+          "states": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "description": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "name",
+                "description"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1
+          },
+          "initialStates": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 0,
+            "uniqueItems": true
+          },
+          "transitions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "minItems": 0
+                },
+                "to": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "minItems": 0
+                },
+                "eventName": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "condition": {
+                  "$ref": "common.schema.json#/definitions/Condition"
+                },
+                "description": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "sources": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "common.schema.json#/definitions/SourceRef"
+                  },
+                  "minItems": 1
+                }
+              },
+              "required": [
+                "from",
+                "to",
+                "eventName",
+                "description",
+                "sources"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 0
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "common.schema.json#/definitions/SourceRef"
+            },
+            "minItems": 1
+          }
+        },
+        "required": [
+          "name",
+          "displayName",
+          "mode",
+          "states",
+          "initialStates",
+          "transitions",
+          "sources"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 0
+    },
+    "unknownStatePolicy": {
+      "const": "BLOCK_CONTROL"
+    },
+    "documentStatus": {
+      "type": "string",
+      "enum": [
+        "DRAFT",
+        "READY_FOR_REVIEW"
+      ],
+      "description": "仅表示作者准备状态；核验和批准由外部审核记录确定，不在被审核内容内自我声明。"
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "metadata",
+    "adapter",
+    "capabilityDocument",
+    "sources",
+    "commandLifecycle",
+    "commandEventBindings",
+    "regions",
+    "unknownStatePolicy",
+    "documentStatus"
+  ],
+  "additionalProperties": false
+}

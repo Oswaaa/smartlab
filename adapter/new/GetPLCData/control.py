@@ -1016,8 +1016,8 @@ class ControlImpl:
         stopped = self.rs485.stop(channel)
         if not stopped:
             travel.blocked = True
-        self._emit(self._pressure_points.get(channel, f"Reactor{channel}"),
-                   "PRESSURE_CONTROL_FAILED", None, {"reason": reason, "motorStopConfirmed": stopped})
+        logger.warning("%s 压力控制失败，已取消调节并停电机: reason=%s, motorStopConfirmed=%s",
+                       self._pressure_points.get(channel, f"Reactor{channel}"), reason, stopped)
 
     def _pressure_step(self, channel: int, target: float) -> None:
         with self._job_lock:
@@ -1051,11 +1051,10 @@ class ControlImpl:
                 boundary = "MAX" if opening else "MIN"
                 if self._pressure_limits.get(channel) != boundary:
                     self._pressure_limits[channel] = boundary
-                    self._emit(self._pressure_points.get(channel, f"Reactor{channel}"),
-                               "PRESSURE_LIMIT_REACHED", None,
-                               {"boundary": boundary, "pressure": current, "targetPressure": target,
-                                "openingTurnsMin": travel.low / self.pulses_per_turn,
-                                "openingTurnsMax": travel.high / self.pulses_per_turn})
+                    logger.info("%s 阀门已到%s极限，压力 %.3f / 目标 %.3f，开度 %.2f~%.2f 圈",
+                                self._pressure_points.get(channel, f"Reactor{channel}"), boundary,
+                                current, target,
+                                travel.low / self.pulses_per_turn, travel.high / self.pulses_per_turn)
                 return  # 保留目标，继续读压力，允许压力变化后反向调节。
             self._pressure_limits.pop(channel, None)
             direction = self.open_direction if opening else 1 - self.open_direction

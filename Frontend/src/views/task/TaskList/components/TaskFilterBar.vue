@@ -24,6 +24,7 @@
         <el-option label="已完成" value="SUCCEEDED" />
         <el-option label="失败" value="FAILED" />
         <el-option label="已终止" value="TERMINATED" />
+        <el-option label="已终止" value="ABORTED" />
       </el-select>
       <button class="btn-aliyun-cta" type="button" @click="emit('query')">查询</button>
       <button v-if="hasFilters" class="btn-aliyun" type="button" @click="emit('reset')">重置</button>

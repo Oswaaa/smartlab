@@ -1,0 +1,154 @@
+{
+  "schemaVersion": "3.0.0",
+  "metadata": {
+    "documentId": "example-plan",
+    "revision": 1,
+    "title": "演示温度调节方案",
+    "createdAt": "2026-11-08T18:00:00+08:00",
+    "createdBy": {
+      "kind": "AGENT",
+      "id": "example-agent"
+    }
+  },
+  "request": "在仿真环境演示温度调节。",
+  "objective": "展示 Adapter 操作到结构化方案的引用关系。",
+  "executionMode": "SIMULATION",
+  "steps": [
+    {
+      "stepId": "heat",
+      "title": "设置演示温度",
+      "description": "使用已核验的 Adapter 原始命令。",
+      "dependsOn": [],
+      "kind": "INVOKE",
+      "preconditions": [
+        {
+          "id": "online",
+          "description": "检查设备在线。",
+          "condition": {
+            "left": {
+              "kind": "CONTEXT",
+              "path": "/device/online"
+            },
+            "operator": "EQ",
+            "right": {
+              "kind": "LITERAL",
+              "value": true
+            }
+          }
+        }
+      ],
+      "successCriteria": [
+        {
+          "id": "temperature-reached",
+          "description": "示例验收条件：温度达到演示目标。真实实验需另行确定容差和稳定时间。",
+          "condition": {
+            "left": {
+              "kind": "OBSERVATION",
+              "deviceId": "example-heater-01",
+              "path": "/temperatureC",
+              "maxAgeMs": 2000
+            },
+            "operator": "GTE",
+            "right": {
+              "kind": "LITERAL",
+              "value": 40
+            }
+          }
+        }
+      ],
+      "evidence": [
+        {
+          "sourceId": "example-driver-manual",
+          "kind": "ADAPTER_MANIFEST",
+          "uri": "urn:smartlab:example:heater-manifest",
+          "version": "demo-1",
+          "contentHash": "0e4674b26742f7d5eb0490cf10eff9566d062f3ec19ce08291f3fc8624ab2237",
+          "locator": "set_temperature"
+        }
+      ],
+      "invocation": {
+        "device": {
+          "deviceId": "example-heater-01",
+          "adapter": {
+            "adapterId": "example-heater",
+            "version": "demo-1",
+            "contentHash": "a62a20265c80f5ad11a71e1b148e727bd028a3c111a9effcf9f115640084e4e4"
+          },
+          "devicePoint": "heater-01"
+        },
+        "operation": {
+          "adapter": {
+            "adapterId": "example-heater",
+            "version": "demo-1",
+            "contentHash": "a62a20265c80f5ad11a71e1b148e727bd028a3c111a9effcf9f115640084e4e4"
+          },
+          "commandName": "set_temperature"
+        },
+        "capabilityDocument": {
+          "documentId": "example-capability",
+          "revision": 1,
+          "contentHash": "b2b7a74b8fdcff9ac2559028c50f0abf14a3461bc22a09a500e520ee9220a569"
+        },
+        "input": {
+          "targetC": 40
+        },
+        "timeoutMs": 30000,
+        "retry": {
+          "maxAttempts": 1,
+          "delayMs": 0,
+          "requireIdempotency": true
+        },
+        "onTimeout": "HOLD_AND_RECONCILE"
+      },
+      "onFailure": "HOLD"
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "temperature-reached",
+      "description": "示例验收条件：温度达到演示目标。真实实验需另行确定容差和稳定时间。",
+      "condition": {
+        "left": {
+          "kind": "OBSERVATION",
+          "deviceId": "example-heater-01",
+          "path": "/temperatureC",
+          "maxAgeMs": 2000
+        },
+        "operator": "GTE",
+        "right": {
+          "kind": "LITERAL",
+          "value": 40
+        }
+      }
+    }
+  ],
+  "policyRefs": [
+    {
+      "documentId": "example-policy",
+      "revision": 1,
+      "contentHash": "0c246dba92feb2ab19c52e0ce571322a8c7f70a655d8cae377629a26e34e2b35"
+    }
+  ],
+  "dataCapture": [
+    {
+      "device": {
+        "deviceId": "example-heater-01",
+        "adapter": {
+          "adapterId": "example-heater",
+          "version": "demo-1",
+          "contentHash": "a62a20265c80f5ad11a71e1b148e727bd028a3c111a9effcf9f115640084e4e4"
+        },
+        "devicePoint": "heater-01"
+      },
+      "path": "/temperatureC",
+      "unit": "Cel",
+      "intervalMs": 1000,
+      "description": "演示采样"
+    }
+  ],
+  "assumptions": [
+    "全部设备、参数、来源均为虚构示例。"
+  ],
+  "changePolicy": "REVALIDATE_AND_REAUTHORIZE",
+  "riskSummary": "此示例只授权仿真，不能用于物理设备。"
+}

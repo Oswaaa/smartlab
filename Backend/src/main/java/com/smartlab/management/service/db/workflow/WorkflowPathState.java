@@ -21,6 +21,7 @@ final class WorkflowPathState {
     final List<String> trace = new ArrayList<>();
     final Set<String> visited = new LinkedHashSet<>();
     final Map<Long, String> deviceOutcomes = new LinkedHashMap<>();
+    WorkflowTriggerPathSimulator.SimulationContext simulationContext;
     long currentNodeIdRef;
 
     WorkflowPathState() { }
@@ -31,6 +32,7 @@ final class WorkflowPathState {
         trace.addAll(source.trace);
         visited.addAll(source.visited);
         deviceOutcomes.putAll(source.deviceOutcomes);
+        simulationContext = source.simulationContext;
         currentNodeIdRef = source.currentNodeIdRef;
     }
 

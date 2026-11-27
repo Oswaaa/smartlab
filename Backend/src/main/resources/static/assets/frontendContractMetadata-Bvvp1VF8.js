@@ -1,0 +1,1 @@
+import{h as e}from"./index-Cf7uNyYs.js";let t;function d(){t=void 0}function i(){return t||(t=e.get("/api/schema-metadata/frontend").then(a=>{var n;return((n=a.data)==null?void 0:n.data)??a.data}).catch(a=>{throw d(),a})),t}export{d as i,i as l};

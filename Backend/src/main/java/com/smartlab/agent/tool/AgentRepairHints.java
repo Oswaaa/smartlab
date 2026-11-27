@@ -25,6 +25,11 @@ final class AgentRepairHints {
         return suggestion;
     }
 
+    /** 走图问题只给与设备模型/模拟器本身相关的说明，不回退到通用改稿提示。 */
+    static String forSimulationIssue(String code, String message) {
+        return infer(code, message);
+    }
+
     private static String infer(String code, String message) {
         String text = message == null ? "" : message;
         if ("WORKFLOW_SYSTEM_FIELD_OVERRIDDEN".equals(code) || "WORKFLOW_SYSTEM_NAME_RESERVED".equals(code)) {
@@ -85,9 +90,6 @@ final class AgentRepairHints {
         if (text.contains("SIM_DEVICE_FAILED") || "SIM_DEVICE_FAILED".equals(code)
                 || text.contains("SIM_DEVICE_REJECTED") || "SIM_DEVICE_REJECTED".equals(code)) {
             return "走图时设备状态机没有正常完成。检查 NODE_TO_DEVICE/DEVICE_TO_NODE 与设备接口；SENT 后回到 IDLE 可能是看门狗超时，不是 COMPLETED";
-        }
-        if (text.contains("SIM_CYCLE") || "SIM_CYCLE".equals(code)) {
-            return "NODE_TO_NODE 或子流程引用成环，删掉环路后再 simulate_workflow";
         }
         return null;
     }

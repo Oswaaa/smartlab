@@ -68,8 +68,8 @@ class WorkflowTriggerPathSimulatorTest {
         WorkflowTriggerPathSimulator.SimulationResult result = simulator.simulate(counterLoop(), 500);
 
         assertThat(result.complete()).isTrue();
-        assertThat(result.walkable()).isTrue();
         assertThat(result.issues()).isEmpty();
+        assertThat(result.walkable()).isTrue();
         assertThat(result.successfulPaths()).hasSize(1);
         assertThat(result.successfulPaths().get(0)).containsExactly(
                 "start", "loop", "loop", "loop", "end");
@@ -87,15 +87,44 @@ class WorkflowTriggerPathSimulatorTest {
     }
 
     @Test
-    void simulatesDeviceCompletionInMemory() {
+    void doesNotAssumeDeviceCompletionWhenNoProbeOutcomeIsProvided() {
         WorkflowTriggerPathSimulator simulator = new WorkflowTriggerPathSimulator(
                 new WorkflowConditionEvaluator(), new ConstraintExpressionEvaluator());
 
         WorkflowTriggerPathSimulator.SimulationResult result = simulator.simulate(deviceFlow(), 500);
 
-        assertThat(result.walkable()).isTrue();
+        assertThat(result.walkable()).isFalse();
+        assertThat(result.issues()).extracting(issue -> issue.code()).contains("SIM_TRIGGER_DEVICE_PROBE_REQUIRED");
+    }
+
+    @Test
+    void recursivelySimulatesSubflowAndReturnsCompletionToParent() {
+        WorkflowTriggerPathSimulator simulator = new WorkflowTriggerPathSimulator(
+                new WorkflowConditionEvaluator(), new ConstraintExpressionEvaluator());
+        ObjectNode start = node("START", "parentStart", 1);
+        ObjectNode subflow = WorkflowNodeSystemContract.template("SUBFLOW_NODE", null);
+        subflow.put("nodeIdRef", 2).put("name", "subflow").put("nodeType", "SUBFLOW_NODE")
+                .put("subFlowModelId", 200);
+        ObjectNode end = node("END", "parentEnd", 3);
+        WorkflowDefinitionCompiler.Connection startEdge = new WorkflowDefinitionCompiler.Connection(
+                1L, "Interface_workflow_out", 2L, "Interface_workflow_in");
+        WorkflowDefinitionCompiler.Connection endEdge = new WorkflowDefinitionCompiler.Connection(
+                2L, "Interface_workflow_out", 3L, "Interface_workflow_in");
+        WorkflowDefinitionCompiler.CompiledWorkflow parent = new WorkflowDefinitionCompiler.CompiledWorkflow(
+                Map.of(1L, start, 2L, subflow, 3L, end),
+                Map.of(1L, List.of(startEdge), 2L, List.of(endEdge)),
+                Map.of(2L, List.of(startEdge), 3L, List.of(endEdge)),
+                Map.of("parentStart", 1L, "subflow", 2L, "parentEnd", 3L), 1L, 3L);
+        WorkflowTriggerPathSimulator.SimulationContext context = new WorkflowTriggerPathSimulator.SimulationContext(
+                100L, null, null, id -> new WorkflowTriggerPathSimulator.SubflowDefinition(
+                id, startToEnd(), null), java.util.Set.of(100L));
+
+        WorkflowTriggerPathSimulator.SimulationResult result = simulator.simulate(parent, 100, Map.of(), context);
+
         assertThat(result.issues()).isEmpty();
-        assertThat(result.successfulPaths()).containsExactly(List.of("start", "device", "end"));
+        assertThat(result.walkable()).isTrue();
+        assertThat(result.successfulPaths()).containsExactly(List.of(
+                "parentStart", "subflow", "start", "end", "parentEnd"));
     }
 
     @Test
@@ -163,6 +192,174 @@ class WorkflowTriggerPathSimulatorTest {
 
         assertThat(result.walkable()).isTrue();
         assertThat(result.successfulPaths()).hasSize(2);
+    }
+
+    @Test
+    void exploresNumericThresholdPartitionsForUnknownDoubleBranch() {
+        WorkflowTriggerPathSimulator simulator = new WorkflowTriggerPathSimulator(
+                new WorkflowConditionEvaluator(), new ConstraintExpressionEvaluator());
+
+        WorkflowTriggerPathSimulator.SimulationResult result = simulator.simulate(numericTemperatureBranch(true), 200);
+
+        assertThat(result.complete()).isTrue();
+        assertThat(result.walkable()).isTrue();
+        assertThat(result.issues()).isEmpty();
+        assertThat(result.successfulPaths()).hasSize(2);
+        assertThat(result.successfulPaths()).anySatisfy(path -> assertThat(path)
+                .containsExactly("start", "tempBranch", "coolPath", "end"));
+        assertThat(result.successfulPaths()).anySatisfy(path -> assertThat(path)
+                .containsExactly("start", "tempBranch", "hotPath", "end"));
+    }
+
+    @Test
+    void detectsUncoveredNumericBoundaryGapOnBranch() {
+        WorkflowTriggerPathSimulator simulator = new WorkflowTriggerPathSimulator(
+                new WorkflowConditionEvaluator(), new ConstraintExpressionEvaluator());
+
+        WorkflowTriggerPathSimulator.SimulationResult result = simulator.simulate(numericTemperatureBranch(false), 200);
+
+        assertThat(result.complete()).isTrue();
+        assertThat(result.walkable()).isFalse();
+        assertThat(result.successfulPaths()).hasSize(2);
+        assertThat(result.issues()).filteredOn(issue -> "SIM_TRIGGER_STALLED".equals(issue.code()))
+                .hasSize(1)
+                .allSatisfy(issue -> assertThat(issue.message()).contains("tempBranch", "temperature=30"));
+    }
+
+    @Test
+    void exploresIntegerBetweenAndStringBranchPartitions() {
+        WorkflowTriggerPathSimulator simulator = new WorkflowTriggerPathSimulator(
+                new WorkflowConditionEvaluator(), new ConstraintExpressionEvaluator());
+
+        WorkflowTriggerPathSimulator.SimulationResult integerResult = simulator.simulate(integerBetweenBranch(), 200);
+        assertThat(integerResult.complete()).isTrue();
+        assertThat(integerResult.walkable()).isTrue();
+        assertThat(integerResult.issues()).isEmpty();
+        assertThat(integerResult.successfulPaths()).hasSize(3);
+
+        WorkflowTriggerPathSimulator.SimulationResult stringResult = simulator.simulate(stringBranch(), 200);
+        assertThat(stringResult.complete()).isTrue();
+        assertThat(stringResult.walkable()).isTrue();
+        assertThat(stringResult.issues()).isEmpty();
+        assertThat(stringResult.successfulPaths()).hasSize(2);
+    }
+
+    @Test
+    void reportsJsonUnknownVariableAsInconclusive() {
+        WorkflowDefinitionCompiler.CompiledWorkflow workflow = booleanBranch();
+        ((ObjectNode) workflow.nodes().get(2L).path("internalVariables").get(0)).put("dataType", "JSON");
+        WorkflowTriggerPathSimulator simulator = new WorkflowTriggerPathSimulator(
+                new WorkflowConditionEvaluator(), new ConstraintExpressionEvaluator());
+
+        WorkflowTriggerPathSimulator.SimulationResult result = simulator.simulate(workflow, 200);
+
+        assertThat(result.complete()).isFalse();
+        assertThat(result.walkable()).isFalse();
+        assertThat(result.issues()).extracting(issue -> issue.code()).contains("SIM_TRIGGER_UNKNOWN");
+    }
+
+    private WorkflowDefinitionCompiler.CompiledWorkflow numericTemperatureBranch(boolean includeBoundary) {
+        ObjectNode start = node("START", "start", 1);
+        ObjectNode branch = node("BRANCH", "tempBranch", 2);
+        branch.withArray("internalVariables").addObject()
+                .put("name", "temperature").put("dataType", "DOUBLE");
+        trigger(interfaceNamed(branch, "Interface_workflow_in"), condition("signalName", "=", "ACTIVE"),
+                lifecycleAction("RUNNING"));
+        ObjectNode coolOut = output(branch, "cool_out");
+        succeedAndEmitTrigger(coolOut, and(condition("nodeLifecycleState", "=", "RUNNING"),
+                condition("temperature", "<", 30.0)), "cool_out");
+        ObjectNode hotOut = output(branch, "hot_out");
+        succeedAndEmitTrigger(hotOut, and(condition("nodeLifecycleState", "=", "RUNNING"),
+                condition("temperature", includeBoundary ? ">=" : ">", 30.0)), "hot_out");
+
+        ObjectNode coolPath = relay("coolPath", 3);
+        ObjectNode hotPath = relay("hotPath", 4);
+        ObjectNode end = node("END", "end", 5);
+        List<WorkflowDefinitionCompiler.Connection> edges = List.of(
+                new WorkflowDefinitionCompiler.Connection(1L, "Interface_workflow_out", 2L, "Interface_workflow_in"),
+                new WorkflowDefinitionCompiler.Connection(2L, "cool_out", 3L, "Interface_workflow_in"),
+                new WorkflowDefinitionCompiler.Connection(2L, "hot_out", 4L, "Interface_workflow_in"),
+                new WorkflowDefinitionCompiler.Connection(3L, "relay_out", 5L, "Interface_workflow_in"),
+                new WorkflowDefinitionCompiler.Connection(4L, "relay_out", 5L, "Interface_workflow_in"));
+        Map<Long, JsonNode> nodes = Map.of(1L, start, 2L, branch, 3L, coolPath, 4L, hotPath, 5L, end);
+        return new WorkflowDefinitionCompiler.CompiledWorkflow(nodes,
+                Map.of(1L, List.of(edges.get(0)), 2L, edges.subList(1, 3),
+                        3L, List.of(edges.get(3)), 4L, List.of(edges.get(4))),
+                Map.of(2L, List.of(edges.get(0)), 3L, List.of(edges.get(1)), 4L, List.of(edges.get(2)),
+                        5L, List.of(edges.get(3), edges.get(4))),
+                Map.of("start", 1L, "tempBranch", 2L, "coolPath", 3L, "hotPath", 4L, "end", 5L), 1L, 5L);
+    }
+
+    private WorkflowDefinitionCompiler.CompiledWorkflow integerBetweenBranch() {
+        ObjectNode start = node("START", "start", 1);
+        ObjectNode branch = node("BRANCH", "rangeBranch", 2);
+        branch.withArray("internalVariables").addObject()
+                .put("name", "level").put("dataType", "INTEGER");
+        trigger(interfaceNamed(branch, "Interface_workflow_in"), condition("signalName", "=", "ACTIVE"),
+                lifecycleAction("RUNNING"));
+        ObjectNode lowOut = output(branch, "low_out");
+        succeedAndEmitTrigger(lowOut, and(condition("nodeLifecycleState", "=", "RUNNING"),
+                condition("level", "<", 20)), "low_out");
+        ObjectNode midOut = output(branch, "mid_out");
+        ObjectNode between = com.smartlab.global.util.JsonNodeSupport.objectNode()
+                .put("object", "level").put("operator", "BETWEEN");
+        between.putArray("threshold").add(20).add(30);
+        succeedAndEmitTrigger(midOut, and(condition("nodeLifecycleState", "=", "RUNNING"), between), "mid_out");
+        ObjectNode highOut = output(branch, "high_out");
+        succeedAndEmitTrigger(highOut, and(condition("nodeLifecycleState", "=", "RUNNING"),
+                condition("level", ">", 30)), "high_out");
+
+        ObjectNode low = relay("low", 3);
+        ObjectNode mid = relay("mid", 4);
+        ObjectNode high = relay("high", 5);
+        ObjectNode end = node("END", "end", 6);
+        List<WorkflowDefinitionCompiler.Connection> edges = List.of(
+                new WorkflowDefinitionCompiler.Connection(1L, "Interface_workflow_out", 2L, "Interface_workflow_in"),
+                new WorkflowDefinitionCompiler.Connection(2L, "low_out", 3L, "Interface_workflow_in"),
+                new WorkflowDefinitionCompiler.Connection(2L, "mid_out", 4L, "Interface_workflow_in"),
+                new WorkflowDefinitionCompiler.Connection(2L, "high_out", 5L, "Interface_workflow_in"),
+                new WorkflowDefinitionCompiler.Connection(3L, "relay_out", 6L, "Interface_workflow_in"),
+                new WorkflowDefinitionCompiler.Connection(4L, "relay_out", 6L, "Interface_workflow_in"),
+                new WorkflowDefinitionCompiler.Connection(5L, "relay_out", 6L, "Interface_workflow_in"));
+        Map<Long, JsonNode> nodes = Map.of(1L, start, 2L, branch, 3L, low, 4L, mid, 5L, high, 6L, end);
+        return new WorkflowDefinitionCompiler.CompiledWorkflow(nodes,
+                Map.of(1L, List.of(edges.get(0)), 2L, edges.subList(1, 4),
+                        3L, List.of(edges.get(4)), 4L, List.of(edges.get(5)), 5L, List.of(edges.get(6))),
+                Map.of(2L, List.of(edges.get(0)), 3L, List.of(edges.get(1)), 4L, List.of(edges.get(2)),
+                        5L, List.of(edges.get(3)), 6L, List.of(edges.get(4), edges.get(5), edges.get(6))),
+                Map.of("start", 1L, "rangeBranch", 2L, "low", 3L, "mid", 4L, "high", 5L, "end", 6L), 1L, 6L);
+    }
+
+    private WorkflowDefinitionCompiler.CompiledWorkflow stringBranch() {
+        ObjectNode start = node("START", "start", 1);
+        ObjectNode branch = node("BRANCH", "modeBranch", 2);
+        branch.withArray("internalVariables").addObject()
+                .put("name", "status").put("dataType", "STRING");
+        trigger(interfaceNamed(branch, "Interface_workflow_in"), condition("signalName", "=", "ACTIVE"),
+                lifecycleAction("RUNNING"));
+        ObjectNode okOut = output(branch, "ok_out");
+        succeedAndEmitTrigger(okOut, and(condition("nodeLifecycleState", "=", "RUNNING"),
+                condition("status", "=", "OK")), "ok_out");
+        ObjectNode errOut = output(branch, "err_out");
+        succeedAndEmitTrigger(errOut, and(condition("nodeLifecycleState", "=", "RUNNING"),
+                condition("status", "!=", "OK")), "err_out");
+
+        ObjectNode okPath = relay("okPath", 3);
+        ObjectNode errPath = relay("errPath", 4);
+        ObjectNode end = node("END", "end", 5);
+        List<WorkflowDefinitionCompiler.Connection> edges = List.of(
+                new WorkflowDefinitionCompiler.Connection(1L, "Interface_workflow_out", 2L, "Interface_workflow_in"),
+                new WorkflowDefinitionCompiler.Connection(2L, "ok_out", 3L, "Interface_workflow_in"),
+                new WorkflowDefinitionCompiler.Connection(2L, "err_out", 4L, "Interface_workflow_in"),
+                new WorkflowDefinitionCompiler.Connection(3L, "relay_out", 5L, "Interface_workflow_in"),
+                new WorkflowDefinitionCompiler.Connection(4L, "relay_out", 5L, "Interface_workflow_in"));
+        Map<Long, JsonNode> nodes = Map.of(1L, start, 2L, branch, 3L, okPath, 4L, errPath, 5L, end);
+        return new WorkflowDefinitionCompiler.CompiledWorkflow(nodes,
+                Map.of(1L, List.of(edges.get(0)), 2L, edges.subList(1, 3),
+                        3L, List.of(edges.get(3)), 4L, List.of(edges.get(4))),
+                Map.of(2L, List.of(edges.get(0)), 3L, List.of(edges.get(1)), 4L, List.of(edges.get(2)),
+                        5L, List.of(edges.get(3), edges.get(4))),
+                Map.of("start", 1L, "modeBranch", 2L, "okPath", 3L, "errPath", 4L, "end", 5L), 1L, 5L);
     }
 
     private WorkflowDefinitionCompiler.CompiledWorkflow exclusiveBranchesIntoAggregate(int threshold) {
@@ -298,7 +495,7 @@ class WorkflowTriggerPathSimulatorTest {
     private WorkflowDefinitionCompiler.CompiledWorkflow deviceFlow() {
         ObjectNode start = node("START", "start", 1);
         ObjectNode device = WorkflowNodeSystemContract.template("DEV_NODE", null);
-        device.put("nodeIdRef", 2).put("name", "device").put("deviceModelId", 7);
+        device.put("nodeIdRef", 2).put("name", "device").put("nodeType", "DEV_NODE").put("deviceModelId", 7);
         ObjectNode end = node("END", "end", 3);
         WorkflowDefinitionCompiler.Connection startEdge = new WorkflowDefinitionCompiler.Connection(
                 1L, "Interface_workflow_out", 2L, "Interface_workflow_in");
@@ -375,6 +572,12 @@ class WorkflowTriggerPathSimulatorTest {
         ObjectNode trigger = iface.withArray("bindingTriggers").addObject();
         trigger.set("condition", condition);
         trigger.set("action", action);
+    }
+
+    private void succeedAndEmitTrigger(ObjectNode iface, ObjectNode condition, String outputName) {
+        ObjectNode trigger = iface.withArray("bindingTriggers").addObject();
+        trigger.set("condition", condition);
+        trigger.putArray("actions").add(lifecycleAction("SUCCEEDED")).add(emitAction(outputName));
     }
 
     private ObjectNode condition(String object, String operator, Object threshold) {

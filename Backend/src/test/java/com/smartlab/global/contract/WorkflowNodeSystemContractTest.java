@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -18,6 +19,10 @@ class WorkflowNodeSystemContractTest {
             "PENDING->RUNNING", "PENDING->TERMINATED", "RUNNING->SUCCEEDED",
             "RUNNING->FAILED", "RUNNING->TERMINATING", "TERMINATING->TERMINATED",
             "TERMINATING->FAILED");
+    private static final List<String> REENTRANT_LIFECYCLE_TRANSITIONS = List.of(
+            "PENDING->RUNNING", "PENDING->TERMINATED", "RUNNING->SUCCEEDED",
+            "RUNNING->FAILED", "RUNNING->TERMINATING", "SUCCEEDED->RUNNING",
+            "TERMINATING->TERMINATED", "TERMINATING->FAILED");
 
     @Test
     void exposesAllStableTemplateKeys() {
@@ -91,6 +96,7 @@ class WorkflowNodeSystemContractTest {
         JsonNode output = interfaceByName(template, "Interface_workflow_out");
         JsonNode count = triggerByKey(input, "aggregate.countInput");
         JsonNode activate = triggerByKey(input, "aggregate.activate");
+        JsonNode reactivate = triggerByKey(input, "aggregate.reactivate");
         assertEquals(List.of("Interface_workflow_in", "Interface_workflow_out"), names(template.path("interfaces")));
         JsonNode aggregateCount = findBy(template.path("internalVariables"), "name", "aggregateCount");
         assertEquals("INTEGER", aggregateCount.path("dataType").asText());
@@ -104,10 +110,27 @@ class WorkflowNodeSystemContractTest {
         assertEquals(List.of("aggregateCount", "nodeLifecycleState"),
                 activate.path("condition").path("conditions").findValuesAsText("object"));
         assertEquals(List.of("aggregate.pendingTerminate", "aggregate.runningTerminate",
-                        "aggregate.terminatingComplete", "aggregate.countInput", "aggregate.activate"),
+                        "aggregate.terminatingComplete", "aggregate.reactivate", "aggregate.countInput",
+                        "aggregate.activate"),
                 triggerKeys(input));
+        assertEquals(List.of("aggregateCount", "RUNNING"), reactivate.path("actions").findValuesAsText("targetName"));
         assertEquals(List.of("ACTIVE"), textValues(output.path("allowedSignals")));
         assertTrue(output.path("bindingTriggers").isEmpty());
+    }
+
+    @Test
+    void aggregateTemplateReactivatesOnlyOnANewActiveEventAfterSuccess() {
+        JsonNode template = WorkflowNodeSystemContract.template("FUNC_NODE", "AGGREGATE");
+        JsonNode input = interfaceByName(template, "Interface_workflow_in");
+        JsonNode reactivate = triggerByKey(input, "aggregate.reactivate");
+
+        assertEquals("AND", reactivate.path("condition").path("logic").asText());
+        assertEquals(List.of("signalName", "nodeLifecycleState"),
+                reactivate.path("condition").path("conditions").findValuesAsText("object"));
+        assertEquals(List.of("ACTIVE", "SUCCEEDED"),
+                reactivate.path("condition").path("conditions").findValuesAsText("threshold"));
+        assertEquals(List.of("aggregateCount", "RUNNING"),
+                reactivate.path("actions").findValuesAsText("targetName"));
     }
 
     @Test
@@ -194,7 +217,10 @@ class WorkflowNodeSystemContractTest {
             assertSystemMarker(lifecycle);
             assertEquals("PENDING", lifecycle.path("initialStateName").asText());
             assertEquals(LIFECYCLE_STATES, textValues(lifecycle.path("states")));
-            assertEquals(LIFECYCLE_TRANSITIONS, lifecycleTransitions(lifecycle.path("transitions")));
+            List<String> expectedTransitions = Set.of("BRANCH", "AGGREGATE").contains(entry.getKey())
+                    || Set.of("DEV_NODE", "SUBFLOW_NODE").contains(entry.getKey())
+                    ? REENTRANT_LIFECYCLE_TRANSITIONS : LIFECYCLE_TRANSITIONS;
+            assertEquals(expectedTransitions, lifecycleTransitions(lifecycle.path("transitions")));
             template.path("interfaces").forEach(item -> {
                 assertSystemMarker(item);
                 item.path("bindingTriggers").forEach(this::assertSystemMarker);

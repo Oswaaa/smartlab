@@ -245,12 +245,17 @@ public class TaskService extends ManagementCrudService<Task> {
         Long activeCount = taskStepMapper.selectCount(Wrappers.<TaskStep>lambdaQuery()
                 .eq(TaskStep::getTaskId, taskId).in(TaskStep::getNodeStatus, ACTIVE_NODE_STATES));
         if (activeCount != null && activeCount > 0) return task;
-        task.setTaskStatus(TaskLifecycleState.TERMINATED.name());
+        Long failedCount = taskStepMapper.selectCount(Wrappers.<TaskStep>lambdaQuery()
+                .eq(TaskStep::getTaskId, taskId).eq(TaskStep::getNodeStatus, TaskLifecycleState.FAILED.name()));
+        boolean terminationFailed = failedCount != null && failedCount > 0;
+        task.setTaskStatus(TaskLifecycleState.ABORTED.name());
         task.setEndTime(OffsetDateTime.now());
         task.setCurrentFlowNodeId(null);
         task.setCurrentNodeIdRef(null);
         taskMapper.updateById(task);
-        executionLogService.append("TASK", taskId, null, null, "WARN", "任务终止完成");
+        executionLogService.append("TASK", taskId, null, null, terminationFailed ? "ERROR" : "WARN",
+                terminationFailed ? "任务终止流程已收敛并标记为ABORTED；失败节点状态已保留"
+                        : "任务终止流程已收敛并标记为ABORTED");
         publishLifecycle(task);
         releaseSimulationLeases(task);
         return task;

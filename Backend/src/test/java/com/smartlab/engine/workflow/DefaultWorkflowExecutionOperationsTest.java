@@ -112,8 +112,11 @@ class DefaultWorkflowExecutionOperationsTest {
 
         String first = operations.ensureMessageId(step, 21L, "mix");
         String second = operations.ensureMessageId(step, 21L, "mix");
+        step.setVariableSpace(JsonNodeSupport.objectNode().put("_executionNo", 2));
+        String nextExecution = operations.ensureMessageId(step, 21L, "mix");
 
         assertThat(second).isEqualTo(first);
+        assertThat(nextExecution).isNotEqualTo(first);
         assertThat(step.getInterfaceInSnapshot()).isEqualTo(JsonNodeSupport.arrayNode());
         assertThat(step.getInterfaceOutSnapshot()).isEqualTo(JsonNodeSupport.arrayNode());
     }

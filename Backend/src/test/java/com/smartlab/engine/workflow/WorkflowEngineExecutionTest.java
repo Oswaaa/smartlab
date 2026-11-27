@@ -1,5 +1,6 @@
 package com.smartlab.engine.workflow;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.smartlab.engine.constraint.ConstraintExpressionEvaluator;
@@ -259,6 +260,9 @@ class WorkflowEngineExecutionTest {
                 new WorkflowConditionEvaluator(), new ConstraintExpressionEvaluator(), latestValueRegistry,
                 operations);
         stubPoll(task, step, node);
+        when(runtime.pendingWorkflowEvents(step)).thenReturn(List.of(
+                workflowEvent("evt-1", "aggregate-in-1", "ACTIVE", null),
+                workflowEvent("evt-2", "aggregate-in-2", "ACTIVE", null)));
         when(workflows.compileDefinition(node.getFlowModelId())).thenReturn(emptyCompiledWorkflow());
         doAnswer(invocation -> {
             ObjectNode merged = (ObjectNode) step.getVariableSpace().deepCopy();
@@ -296,6 +300,107 @@ class WorkflowEngineExecutionTest {
     }
 
     @Test
+    void durableLifecycleEventEvaluatesItsAfterStateWithoutSnapshotPolling() {
+        Task task = pollingTask();
+        TaskStep step = pollingStep("SUCCEEDED");
+        ObjectNode output = triggerInterface("workflow-out", "OUT", "lifecycle-event");
+        ((ObjectNode) output.path("bindingTriggers").get(0).path("condition"))
+                .put("object", "nodeLifecycleState").put("threshold", "SUCCEEDED");
+        FlowNode node = pollingNode(List.of(output));
+        node.setActions(JsonNodeSupport.arrayNode().add("UPDATE"));
+        WorkflowEngine lifecycleEngine = new WorkflowEngine(runtime, workflows, flowNodes,
+                new WorkflowConditionEvaluator(), new ConstraintExpressionEvaluator(), registry,
+                operations);
+        stubPoll(task, step, node);
+        when(runtime.isLifecycleEventDrivenStep(step)).thenReturn(true);
+        ObjectNode lifecycleEvent = JsonNodeSupport.objectNode().put("eventId", "life-1")
+                .put("eventType", "NODE_LIFECYCLE_CHANGED");
+        lifecycleEvent.set("payload", JsonNodeSupport.objectNode()
+                .put("beforeState", "RUNNING").put("afterState", "SUCCEEDED"));
+        when(runtime.pendingWorkflowEvents(step)).thenReturn(List.of(lifecycleEvent));
+        when(workflows.compileDefinition(node.getFlowModelId())).thenReturn(emptyCompiledWorkflow());
+        doAnswer(invocation -> {
+            ObjectNode merged = step.getVariableSpace() == null
+                    ? JsonNodeSupport.objectNode() : (ObjectNode) step.getVariableSpace().deepCopy();
+            merge(merged, invocation.getArgument(1));
+            step.setVariableSpace(merged);
+            return null;
+        }).when(runtime).mergeVariableSpace(eq(step), org.mockito.ArgumentMatchers.any());
+
+        lifecycleEngine.processTask(task);
+
+        assertThat(executionOrder).containsExactly("lifecycle-event");
+        verify(runtime).acknowledgeWorkflowEvent(step, "life-1");
+    }
+
+    @Test
+    void durableVariableEventEvaluatesOnlyTriggersDependingOnChangedValues() {
+        Task task = pollingTask();
+        TaskStep step = pollingStep("RUNNING");
+        step.setVariableSpace(JsonNodeSupport.objectNode().put("ready", true));
+        ObjectNode output = triggerInterface("workflow-out", "OUT", "variable-rise");
+        ((ObjectNode) output.path("bindingTriggers").get(0).path("condition"))
+                .put("object", "ready").put("threshold", true);
+        FlowNode node = pollingNode(List.of(output));
+        node.setActions(JsonNodeSupport.arrayNode().add("UPDATE"));
+        stubPoll(task, step, node);
+        when(runtime.isVariableEventDrivenStep(step)).thenReturn(true);
+        ObjectNode variableEvent = JsonNodeSupport.objectNode().put("eventId", "var-1")
+                .put("eventType", "VARIABLES_CHANGED");
+        ObjectNode variablePayload = JsonNodeSupport.objectNode();
+        variablePayload.set("before", JsonNodeSupport.objectNode().put("ready", false));
+        variablePayload.set("after", JsonNodeSupport.objectNode().put("ready", true));
+        variablePayload.set("changedPaths", JsonNodeSupport.arrayNode().add("ready"));
+        variableEvent.set("payload", variablePayload);
+        when(runtime.pendingWorkflowEvents(step)).thenReturn(List.of(variableEvent));
+        when(workflows.compileDefinition(node.getFlowModelId())).thenReturn(emptyCompiledWorkflow());
+        doAnswer(invocation -> {
+            ObjectNode merged = (ObjectNode) step.getVariableSpace().deepCopy();
+            merge(merged, invocation.getArgument(1));
+            step.setVariableSpace(merged);
+            return null;
+        }).when(runtime).mergeVariableSpace(eq(step), org.mockito.ArgumentMatchers.any());
+
+        engine.processTask(task);
+
+        assertThat(executionOrder).containsExactly("variable-rise");
+        verify(runtime).acknowledgeWorkflowEvent(step, "var-1");
+    }
+
+    @Test
+    void sameValuePortArrivalStillEvaluatesDependentTrigger() {
+        Task task = pollingTask();
+        TaskStep step = pollingStep("RUNNING");
+        step.setVariableSpace(JsonNodeSupport.objectNode().put("closed", false));
+        ObjectNode output = triggerInterface("workflow-out", "OUT", "same-port-value");
+        ((ObjectNode) output.path("bindingTriggers").get(0).path("condition"))
+                .put("object", "closed").put("threshold", false);
+        FlowNode node = pollingNode(List.of(output));
+        node.setActions(JsonNodeSupport.arrayNode().add("UPDATE"));
+        stubPoll(task, step, node);
+        when(runtime.isVariableEventDrivenStep(step)).thenReturn(true);
+        ObjectNode portEvent = JsonNodeSupport.objectNode().put("eventId", "port-source-1-exec-2")
+                .put("eventType", "PORT_VALUE_RECEIVED");
+        ObjectNode portPayload = JsonNodeSupport.objectNode().put("portName", "camera-out");
+        portPayload.set("after", JsonNodeSupport.objectNode().put("closed", false));
+        portPayload.set("changedPaths", JsonNodeSupport.arrayNode().add("closed"));
+        portEvent.set("payload", portPayload);
+        when(runtime.pendingWorkflowEvents(step)).thenReturn(List.of(portEvent));
+        when(workflows.compileDefinition(node.getFlowModelId())).thenReturn(emptyCompiledWorkflow());
+        doAnswer(invocation -> {
+            ObjectNode merged = (ObjectNode) step.getVariableSpace().deepCopy();
+            merge(merged, invocation.getArgument(1));
+            step.setVariableSpace(merged);
+            return null;
+        }).when(runtime).mergeVariableSpace(eq(step), org.mockito.ArgumentMatchers.any());
+
+        engine.processTask(task);
+
+        assertThat(executionOrder).containsExactly("same-port-value");
+        verify(runtime).acknowledgeWorkflowEvent(step, "port-source-1-exec-2");
+    }
+
+    @Test
     void stateMachineEventPersistsInputWithoutExecutingTriggerActions() {
         Task task = pollingTask();
         TaskStep step = pollingStep("RUNNING");
@@ -322,19 +427,25 @@ class WorkflowEngineExecutionTest {
         when(flowNodes.getById(step.getFlowNodeId())).thenReturn(node);
         when(operations.resolveDeviceInstance(task, step, node)).thenReturn(99L);
         when(operations.ensureMessageId(step, 99L, "")).thenReturn("m-1");
+        when(runtime.pendingWorkflowEvents(step)).thenReturn(List.of(workflowEvent(
+                "m-1:CMD_STATE:1", "state-in", "CMD_STATE",
+                JsonNodeSupport.objectNode().put("stateName", "RUNNING"))));
         when(workflows.getDefinition(node.getFlowModelId())).thenReturn(definition);
         when(workflows.compileDefinition(node.getFlowModelId())).thenReturn(new WorkflowDefinitionCompiler.CompiledWorkflow(
                 Map.of(), Map.of(), Map.of(), Map.of("device", node.getNodeIdRef()), 1L, 2L));
         doAnswer(invocation -> {
             step.setInterfaceInSnapshot(invocation.getArgument(1));
             return null;
-        }).when(runtime).updateInputSnapshot(eq(step), org.mockito.ArgumentMatchers.any());
+        }).when(runtime).receiveWorkflowEvent(eq(step), org.mockito.ArgumentMatchers.any(),
+                eq("state-in"), eq("CMD_STATE"), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any());
 
         engine.handleStateMachineSignal(event);
 
         ArgumentCaptor<com.fasterxml.jackson.databind.JsonNode> snapshot =
                 ArgumentCaptor.forClass(com.fasterxml.jackson.databind.JsonNode.class);
-        verify(runtime).updateInputSnapshot(eq(step), snapshot.capture());
+        verify(runtime).receiveWorkflowEvent(eq(step), snapshot.capture(), eq("state-in"),
+                eq("CMD_STATE"), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
         assertThat(snapshot.getValue().isArray()).isTrue();
         assertThat(WorkflowInterfaceSnapshots.find(snapshot.getValue(), "state-in")
                 .path("signalName").asText()).isEqualTo("CMD_STATE");
@@ -421,10 +532,73 @@ class WorkflowEngineExecutionTest {
                 JsonNodeSupport.objectNode().put("stateName", "COMPLETED"));
         step.setInterfaceInSnapshot(input);
         stubPoll(task, step, node);
+        when(runtime.pendingWorkflowEvents(step)).thenReturn(List.of(
+                workflowEvent("evt-workflow", "workflow-in", "ACTIVE", null),
+                workflowEvent("evt-state", "state-in", "CMD_STATE",
+                        JsonNodeSupport.objectNode().put("stateName", "COMPLETED"))));
 
         engine.processTask(task);
 
         assertThat(executionOrder).containsExactly("workflow-action", "state-action");
+    }
+
+    @Test
+    void onlyANewActiveEventReentersASucceededNode() {
+        Task task = pollingTask();
+        TaskStep step = pollingStep("SUCCEEDED");
+        step.setVariableSpace(JsonNodeSupport.objectNode().put("_executionNo", 1)
+                .set("_triggerStates", JsonNodeSupport.objectNode()
+                        .put(WorkflowTriggerState.TERMINAL_OBSERVED_KEY, true)));
+        FlowNode node = pollingNode(List.of(reentryInputInterface()));
+        ObjectNode lifecycle = JsonNodeSupport.objectNode();
+        lifecycle.putArray("states").add("PENDING").add("RUNNING").add("SUCCEEDED");
+        lifecycle.putArray("transitions").addObject()
+                .put("fromStateName", "SUCCEEDED").put("toStateName", "RUNNING");
+        node.setLifecycle(lifecycle);
+        WorkflowActionExecutor lifecycleUpdater = new WorkflowActionExecutor() {
+            @Override public String actionName() { return "UPDATE"; }
+            @Override public WorkflowActionResult execute(WorkflowActionDefinition action,
+                                                          WorkflowActionContext context) {
+                operations.transitionNodeLifecycle(task, step, node,
+                        action.payload().path("targetName").asText());
+                return WorkflowActionResult.continueExecution();
+            }
+        };
+        WorkflowEngine reentryEngine = new WorkflowEngine(runtime, workflows, flowNodes,
+                new WorkflowConditionEvaluator(), new ConstraintExpressionEvaluator(),
+                new WorkflowActionRegistry(List.of(lifecycleUpdater,
+                        executor("EMIT", WorkflowActionResult.continueExecution()))), operations);
+        stubPoll(task, step, node);
+        when(runtime.pendingWorkflowEvents(step)).thenReturn(List.of(
+                workflowEvent("active-1", "workflow-in", "ACTIVE", null)));
+        doAnswer(invocation -> {
+            step.setNodeStatus("RUNNING");
+            return null;
+        }).when(operations).transitionNodeLifecycle(eq(task), eq(step), eq(node), eq("RUNNING"));
+
+        reentryEngine.processTask(task);
+
+        assertThat(step.getNodeStatus()).isEqualTo("RUNNING");
+        verify(operations).transitionNodeLifecycle(eq(task), eq(step), eq(node), eq("RUNNING"));
+    }
+
+    @Test
+    void oldActiveSnapshotDoesNotReenterASettledSucceededNode() {
+        Task task = pollingTask();
+        TaskStep step = pollingStep("SUCCEEDED");
+        step.setVariableSpace(JsonNodeSupport.objectNode().put("_executionNo", 1)
+                .set("_triggerStates", JsonNodeSupport.objectNode()
+                        .put(WorkflowTriggerState.TERMINAL_OBSERVED_KEY, true)));
+        FlowNode node = pollingNode(List.of(reentryInputInterface()));
+        step.setInterfaceInSnapshot(JsonNodeSupport.arrayNode().add(JsonNodeSupport.objectNode()
+                .put("interfaceName", "workflow-in").put("signalName", "ACTIVE")));
+        stubPoll(task, step, node);
+        when(runtime.pendingWorkflowEvents(step)).thenReturn(List.of());
+
+        engine.processTask(task);
+
+        assertThat(step.getNodeStatus()).isEqualTo("SUCCEEDED");
+        verify(operations, never()).transitionNodeLifecycle(eq(task), eq(step), eq(node), eq("RUNNING"));
     }
 
     @Test
@@ -460,7 +634,9 @@ class WorkflowEngineExecutionTest {
         doAnswer(invocation -> {
             targetStep.setInterfaceInSnapshot(invocation.getArgument(1));
             return null;
-        }).when(runtime).updateInputSnapshot(eq(targetStep), org.mockito.ArgumentMatchers.any());
+        }).when(runtime).receiveWorkflowEvent(eq(targetStep), org.mockito.ArgumentMatchers.any(),
+                eq("Interface_workflow_in"), eq("ACTIVE"), org.mockito.ArgumentMatchers.isNull(),
+                org.mockito.ArgumentMatchers.isNull());
 
         engine.processTask(task);
 
@@ -476,7 +652,9 @@ class WorkflowEngineExecutionTest {
                 .doesNotContain("sourceNodeIdRef", "sourceInterface", "targetInterfaceName",
                         "inputSignalName", "inputPayload", "sourceOutput");
         verify(runtime).updateOutputSnapshot(eq(sourceStep), org.mockito.ArgumentMatchers.any());
-        verify(runtime).updateInputSnapshot(eq(targetStep), org.mockito.ArgumentMatchers.any());
+        verify(runtime).receiveWorkflowEvent(eq(targetStep), org.mockito.ArgumentMatchers.any(),
+                eq("Interface_workflow_in"), eq("ACTIVE"), org.mockito.ArgumentMatchers.isNull(),
+                org.mockito.ArgumentMatchers.isNull());
         verify(runtime).appendStepLog(eq(task), eq(sourceStep), eq("INFO"),
                 eq("节点 #2 接口 Interface_workflow_out 发出信号 ACTIVE"));
         verify(runtime).appendStepLog(eq(task), eq(targetStep), eq("INFO"),
@@ -667,10 +845,13 @@ class WorkflowEngineExecutionTest {
         stubPoll(task, childEnd, endNode);
         when(runtime.step(parent.getId())).thenReturn(parent);
         when(flowNodes.getById(parent.getFlowNodeId())).thenReturn(parentNode);
+        when(runtime.pendingWorkflowEvents(parent)).thenReturn(List.of());
         doAnswer(invocation -> {
             parent.setInterfaceInSnapshot(invocation.getArgument(1));
             return null;
-        }).when(runtime).updateInputSnapshot(eq(parent), org.mockito.ArgumentMatchers.any());
+        }).when(runtime).receiveWorkflowEvent(eq(parent), org.mockito.ArgumentMatchers.any(),
+                eq("Interface_workflow_in"), eq("SUBFLOW_COMPLETED"), org.mockito.ArgumentMatchers.isNull(),
+                org.mockito.ArgumentMatchers.isNull());
 
         engine.processTask(task);
 
@@ -1159,6 +1340,27 @@ class WorkflowEngineExecutionTest {
         item.put("interfaceType", "WORKFLOW");
         item.putArray("allowedSignals").add("ACTIVE").add("SUBFLOW_COMPLETED");
         item.putArray("bindingTriggers");
+        return item;
+    }
+
+    private ObjectNode workflowEvent(String eventId, String interfaceName, String signalName, JsonNode payload) {
+        ObjectNode event = JsonNodeSupport.objectNode().put("eventId", eventId)
+                .put("interfaceName", interfaceName).put("signalName", signalName);
+        if (payload != null) event.set("payload", payload);
+        return event;
+    }
+
+    private ObjectNode reentryInputInterface() {
+        ObjectNode item = JsonNodeSupport.objectNode();
+        item.put("name", "workflow-in");
+        item.put("direction", "IN");
+        item.put("interfaceType", "WORKFLOW");
+        item.putArray("allowedSignals").add("ACTIVE");
+        ObjectNode trigger = item.putArray("bindingTriggers").addObject();
+        trigger.putObject("condition").put("object", "signalName")
+                .put("operator", "=").put("threshold", "ACTIVE");
+        trigger.putObject("action").put("actionName", "UPDATE").putObject("payload")
+                .put("updateType", "NODE_LIFECYCLE").put("targetName", "RUNNING");
         return item;
     }
 

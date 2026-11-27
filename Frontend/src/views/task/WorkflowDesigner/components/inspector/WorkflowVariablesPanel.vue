@@ -4,7 +4,7 @@
       <div class="panel-section-heading">
         <div class="heading-text">
           <h4>内部变量配置</h4>
-          <p>节点内部变量，可供表达式、数据端口和触发器引用。</p>
+          <p>初始值可选；节点实例创建时写入，可供表达式、数据端口和触发器引用。</p>
         </div>
         <div class="heading-actions">
           <span class="param-count-badge">{{ variables.length }} 项变量</span>
@@ -19,6 +19,7 @@
         <div class="inline-table-head">
           <span class="col-head-name">变量名称</span>
           <span class="col-head-type">数据类型</span>
+          <span class="col-head-initial">初始值</span>
           <span v-if="node.nodeType === 'DEV_NODE'" class="col-head-mapping-kind">映射类型</span>
           <span v-if="node.nodeType === 'DEV_NODE'" class="col-head-mapping">映射对象</span>
           <span class="col-head-action">操作</span>
@@ -45,6 +46,33 @@
             >
               <el-option v-for="type in dataTypes" :key="type" :label="type" :value="type" />
             </el-select>
+          </div>
+
+          <div class="col-cell-initial">
+            <el-input
+              v-if="row.dataType === 'JSON'"
+              type="textarea"
+              :autosize="{ minRows: 1, maxRows: 2 }"
+              :model-value="jsonInitialValueDisplay(row)"
+              :disabled="readonly || isSystemItem(row)"
+              placeholder="JSON 对象或数组"
+              @change="updateJsonInitialValue(row, $event)"
+            />
+            <WorkflowTypedValueInput
+              v-else
+              :model-value="row.initialValue"
+              :data-type="row.dataType || 'STRING'"
+              :disabled="readonly || isSystemItem(row)"
+              @update:model-value="updateInitialValue(row, $event)"
+            />
+            <button
+              v-if="hasInitialValue(row) && !readonly && !isSystemItem(row)"
+              type="button"
+              class="clear-initial-value"
+              @click="updateInitialValue(row, undefined)"
+            >
+              清除
+            </button>
           </div>
 
           <!-- 3. 映射类型 (DEV_NODE 专属) -->
@@ -136,6 +164,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import WorkflowConfigurationEmpty from './WorkflowConfigurationEmpty.vue'
+import WorkflowTypedValueInput from './WorkflowTypedValueInput.vue'
 import { isSystemItem, removeVariable, stateMappingDataType } from '../../../../../utils/workflowNodeDefinition.js'
 
 type Item = Record<string, any>
@@ -149,7 +178,51 @@ function publish(internalVariables: Item[]) { if (props.readonly) return; messag
 function uniqueName() { let index = 1; while (variables.value.some((item: Item) => item.name === `variable${index}`)) index += 1; return `variable${index}` }
 function addVariable() { publish([...variables.value, { name: uniqueName(), dataType: 'STRING' }]) }
 function updateVariable(target: Item, field: string, value: unknown) {
-  publish(variables.value.map((item: Item) => item === target ? { ...item, [field]: value } : item))
+  publish(variables.value.map((item: Item) => {
+    if (item !== target) return item
+    const updated = { ...item, [field]: value }
+    if (field === 'dataType' && hasInitialValue(item) && !matchesDataType(value, item.initialValue)) {
+      delete updated.initialValue
+    }
+    return updated
+  }))
+}
+function hasInitialValue(item: Item) { return Object.hasOwn(item, 'initialValue') }
+function matchesDataType(dataType: unknown, value: unknown) {
+  if (value === null || value === undefined) return false
+  if (dataType === 'INTEGER') return typeof value === 'number' && Number.isInteger(value)
+  if (dataType === 'DOUBLE') return typeof value === 'number'
+  if (dataType === 'STRING') return typeof value === 'string'
+  if (dataType === 'BOOLEAN') return typeof value === 'boolean'
+  if (dataType === 'JSON') return Array.isArray(value) || (typeof value === 'object' && value !== null)
+  return false
+}
+function updateInitialValue(target: Item, value: unknown) {
+  publish(variables.value.map((item: Item) => {
+    if (item !== target) return item
+    const updated = { ...item }
+    if (value === null || value === undefined) delete updated.initialValue
+    else updated.initialValue = value
+    return updated
+  }))
+}
+function jsonInitialValueDisplay(item: Item) {
+  return hasInitialValue(item) ? JSON.stringify(item.initialValue) : ''
+}
+function updateJsonInitialValue(target: Item, text: string) {
+  if (!text.trim()) {
+    updateInitialValue(target, undefined)
+    return
+  }
+  try {
+    const value = JSON.parse(text)
+    if (!Array.isArray(value) && (typeof value !== 'object' || value === null)) {
+      throw new Error('JSON 初始值必须是对象或数组')
+    }
+    updateInitialValue(target, value)
+  } catch (error: any) {
+    message.value = error.message || '请输入合法的 JSON 对象或数组'
+  }
 }
 function withoutMappings(item: Item) {
   const { attributesMapping, stateMapping, ...rest } = item
@@ -280,16 +353,16 @@ function deleteVariable(name: string) {
 .inline-table-head,
 .inline-table-row {
   display: grid;
-  grid-template-columns: minmax(88px, 1.2fr) 108px 48px;
+  grid-template-columns: minmax(88px, 1fr) 96px minmax(130px, 1.4fr) 48px;
   align-items: center;
   gap: 8px;
-  min-width: 280px;
+  min-width: 400px;
 }
 
 .variables-inline-table.is-device .inline-table-head,
 .variables-inline-table.is-device .inline-table-row {
-  grid-template-columns: minmax(84px, 0.8fr) 96px 112px minmax(168px, 1.9fr) 48px;
-  min-width: 540px;
+  grid-template-columns: minmax(84px, 0.8fr) 96px minmax(130px, 1.2fr) 112px minmax(168px, 1.9fr) 48px;
+  min-width: 680px;
 }
 
 .inline-table-head {
@@ -319,11 +392,34 @@ function deleteVariable(name: string) {
 .col-cell-name,
 .col-head-type,
 .col-cell-type,
+.col-head-initial,
+.col-cell-initial,
 .col-head-mapping-kind,
 .col-cell-mapping-kind,
 .col-head-mapping,
 .col-cell-mapping {
   min-width: 0;
+}
+
+.col-cell-initial {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.col-cell-initial :deep(.typed-value-input) {
+  min-width: 0;
+  flex: 1;
+}
+
+.clear-initial-value {
+  flex: none;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--sl-text-secondary, #64748b);
+  font-size: 11px;
+  cursor: pointer;
 }
 
 .mapping-none {

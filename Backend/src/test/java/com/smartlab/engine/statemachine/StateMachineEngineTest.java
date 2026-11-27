@@ -17,6 +17,8 @@ import com.smartlab.management.entity.resource.device.DeviceInstances;
 import com.smartlab.management.entity.resource.device.DeviceModels;
 import com.smartlab.management.entity.resource.device.DeviceTwinStates;
 import com.smartlab.management.mapper.resource.device.DeviceInstancesMapper;
+import com.smartlab.management.mapper.workflow.TaskStepMapper;
+import com.smartlab.management.entity.workflow.TaskStep;
 import com.smartlab.management.service.db.resource.device.DeviceModelService;
 import com.smartlab.management.service.db.resource.device.DeviceTwinStateService;
 import org.junit.jupiter.api.Test;
@@ -186,6 +188,99 @@ class StateMachineEngineTest {
     }
 
     @Test
+    void attachedAbortRecoversNormalExecutionFromPersistedInterfaceArraySnapshots() {
+        TaskStepMapper steps = mock(TaskStepMapper.class);
+        Fixture fixture = fixture(steps);
+        fixture.twinState().setCurrentCmdState("RUNNING");
+        TaskStep step = new TaskStep();
+        step.setId(12L);
+        step.setTaskId(99L);
+        step.setNodeStatus("RUNNING");
+        ArrayNode input = JsonNodeSupport.arrayNode();
+        input.addObject().put("interfaceName", "Interface_state_in").put("signalName", "CMD_STATE")
+                .putObject("payload").put("deviceInstanceId", 7L).put("messageId", "A-1")
+                .put("stateName", "RUNNING");
+        step.setInterfaceInSnapshot(input);
+        ArrayNode output = JsonNodeSupport.arrayNode();
+        output.addObject().put("interfaceName", "Interface_state_out").put("signalName", "WF_EXECUTE_START")
+                .putObject("payload").put("messageId", "A-1").put("capabilityName", "heat")
+                .putObject("parameters").put("temperature", 80);
+        step.setInterfaceOutSnapshot(output);
+        when(steps.selectList(any())).thenReturn(List.of(step));
+
+        List<ObjectNode> emitted = fixture.engine().dispatchSignal(7L, "Interface_workflow_in",
+                "WF_EXECUTE_ABORT", Map.of("messageId", "A-1"));
+
+        assertEquals("ABORTING", fixture.twinState().getCurrentCmdState());
+        assertEquals("CMD_ABORT", signal(emitted, "CMD_ABORT").path("signalName").asText());
+        ArgumentCaptor<Object> events = ArgumentCaptor.forClass(Object.class);
+        verify(fixture.publisher(), atLeastOnce()).publishEvent(events.capture());
+        StateMachineSendActionEvent abort = events.getAllValues().stream()
+                .filter(StateMachineSendActionEvent.class::isInstance)
+                .map(StateMachineSendActionEvent.class::cast)
+                .filter(event -> "CMD_ABORT".equals(event.signalName()))
+                .findFirst().orElseThrow();
+        assertEquals("stopHeat", abort.capabilityName());
+        assertEquals("stop_heat_cmd", abort.commandName());
+        assertNotEquals("A-1", abort.messageId());
+
+        List<ObjectNode> completed = fixture.engine().dispatchAdapterEvent(7L, "STOP_DONE",
+                JsonNodeSupport.objectNode().put("messageId", abort.messageId()));
+        assertNotNull(state(completed, "ABORTED", "A-1"));
+        assertEquals("IDLE", fixture.twinState().getCurrentCmdState());
+    }
+
+    @Test
+    void attachedAbortDoesNotReportBusyWhenRunningCommandCannotBeRecovered() {
+        TaskStepMapper steps = mock(TaskStepMapper.class);
+        Fixture fixture = fixture(steps);
+        fixture.twinState().setCurrentCmdState("RUNNING");
+        when(steps.selectList(any())).thenReturn(List.of());
+
+        IllegalStateException error = assertThrows(IllegalStateException.class,
+                () -> fixture.engine().dispatchSignal(7L, "Interface_workflow_in", "WF_EXECUTE_ABORT",
+                        Map.of("messageId", "missing-command")));
+
+        assertTrue(error.getMessage().contains("无法恢复"));
+        assertEquals("RUNNING", fixture.twinState().getCurrentCmdState());
+    }
+
+    @Test
+    void failedAttachedAbortFailsTheOriginalCommandInsteadOfLeavingItAborting() {
+        Fixture fixture = fixture();
+        startAndRun(fixture, "A-1");
+        fixture.engine().dispatchSignal(7L, "Interface_workflow_in", "WF_EXECUTE_ABORT", Map.of());
+        String abortMessageId = publishedCommandMessageId(fixture, "CMD_ABORT");
+
+        List<ObjectNode> failed = fixture.engine().dispatchAdapterEvent(7L, "EMERGENCY_FAILED",
+                JsonNodeSupport.objectNode().put("messageId", abortMessageId));
+
+        assertNotNull(state(failed, "FAILED", "A-1"));
+        assertEquals("IDLE", fixture.twinState().getCurrentCmdState());
+    }
+
+    @Test
+    void attachedAbortTimeoutFailsTheOriginalCommand() {
+        Fixture fixture = fixture();
+        startAndRun(fixture, "A-1");
+        fixture.engine().dispatchSignal(7L, "Interface_workflow_in", "WF_EXECUTE_ABORT", Map.of());
+        org.springframework.test.util.ReflectionTestUtils.setField(fixture.engine(), "commandTimeoutSeconds", 0L);
+
+        fixture.engine().checkCommandExecutionTimeouts();
+
+        org.awaitility.Awaitility.await().untilAsserted(() ->
+                verify(fixture.publisher(), atLeastOnce()).publishEvent(any(StateMachineInterfaceSignalEvent.class)));
+        ArgumentCaptor<Object> events = ArgumentCaptor.forClass(Object.class);
+        verify(fixture.publisher(), atLeastOnce()).publishEvent(events.capture());
+        assertTrue(events.getAllValues().stream()
+                .filter(StateMachineInterfaceSignalEvent.class::isInstance)
+                .map(StateMachineInterfaceSignalEvent.class::cast)
+                .anyMatch(event -> "CMD_STATE".equals(event.signal().path("signalName").asText())
+                        && "FAILED".equals(event.signal().path("payload").path("stateName").asText())
+                        && "A-1".equals(event.signal().path("payload").path("messageId").asText())));
+    }
+
+    @Test
     void independentTerminationPreemptsNormalAndUsesItsOwnMessageId() {
         Fixture fixture = fixture();
         startAndRun(fixture, "A-1");
@@ -211,6 +306,25 @@ class StateMachineEngineTest {
         assertEquals(List.of(), emitted);
         assertEquals("IDLE", fixture.twinState().getCurrentOpState().path("operatingMode").get(0).asText());
         assertEquals("SENT", fixture.twinState().getCurrentCmdState());
+    }
+
+    @Test
+    void adapterEventOutsideAllowedSignalsIsIgnoredWithoutThrowing() {
+        Fixture fixture = fixture();
+        startAndRun(fixture, "A-1");
+        String originalOperationState = fixture.twinState().getCurrentOpState().toString();
+
+        List<ObjectNode> emitted = fixture.engine().dispatchAdapterEvent(7L, "UNREGISTERED_PRESSURE_EVENT",
+                JsonNodeSupport.objectNode().put("messageId", "A-1"));
+
+        assertEquals(List.of(), emitted);
+        assertEquals("RUNNING", fixture.twinState().getCurrentCmdState());
+        assertEquals(originalOperationState, fixture.twinState().getCurrentOpState().toString());
+
+        assertEquals(List.of(), fixture.engine().dispatchSignal(7L, "Interface_adapter_in",
+                "ANOTHER_UNREGISTERED_SIGNAL", Map.of()));
+        assertEquals("RUNNING", fixture.twinState().getCurrentCmdState());
+        assertEquals(originalOperationState, fixture.twinState().getCurrentOpState().toString());
     }
 
     @Test
@@ -361,6 +475,10 @@ class StateMachineEngineTest {
     }
 
     private Fixture fixture() {
+        return fixture(null);
+    }
+
+    private Fixture fixture(TaskStepMapper taskSteps) {
         DeviceModelService models = mock(DeviceModelService.class);
         DeviceTwinStateService twins = mock(DeviceTwinStateService.class);
         DeviceInstancesMapper instances = mock(DeviceInstancesMapper.class);
@@ -376,7 +494,11 @@ class StateMachineEngineTest {
         doAnswer(invocation -> invocation.getArgument(0)).when(twins).save(any(DeviceTwinStates.class));
         ProtocolDictionaryService protocol = new ProtocolDictionaryService();
         StateMachineActionRegistry registry = new StateMachineActionRegistry(List.of(new SendStateMachineActionExecutor(publisher, protocol)));
-        return new Fixture(new StateMachineEngine(models, twins, instances, registry, publisher, protocol), twin, model, twins, publisher);
+        StateMachineEngine engine = taskSteps == null
+                ? new StateMachineEngine(models, twins, instances, registry, publisher, protocol)
+                : new StateMachineEngine(models, twins, instances, registry, publisher, protocol, taskSteps,
+                        null, new StateMachineInterfaceOutputDispatcher(), null, null);
+        return new Fixture(engine, twin, model, twins, publisher);
     }
 
     private DeviceModels model() {

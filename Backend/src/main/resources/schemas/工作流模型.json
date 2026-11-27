@@ -96,9 +96,19 @@
         "description": { "type": "string", "description": "连接说明" },
         "connectionType": { "type": "string", "const": "NODE_TO_NODE" },
         "source": { "$ref": "#/definitions/nodeIfRef", "description": "发出信号的节点接口（WORKFLOW类型，OUT方向）" },
-        "target": { "$ref": "#/definitions/nodeIfRef", "description": "接收信号的节点接口（WORKFLOW类型，IN方向）" }
+        "target": { "$ref": "#/definitions/nodeIfRef", "description": "接收信号的节点接口（WORKFLOW类型，IN方向）" },
+        "loop": { "$ref": "#/definitions/LoopPolicy", "description": "仅用于声明有界循环返回边；普通去程连接不填写" }
       },
       "required": [ "connectionType", "source", "target" ]
+    },
+    "LoopPolicy": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "description": "循环标识；同一循环的回边共用该标识" },
+        "maxTraversals": { "type": "integer", "minimum": 1, "description": "最多接受的回边遍历次数" }
+      },
+      "required": [ "id", "maxTraversals" ],
+      "additionalProperties": false
     },
     "Node2DeviceConn": {
       "description": "节点→设备状态机的接口连接，节点向设备发送控制信号",

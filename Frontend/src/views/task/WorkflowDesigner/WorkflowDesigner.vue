@@ -282,11 +282,11 @@
                           <button
                             v-for="(issue, index) in lastSimulationReport.issues"
                             :key="(issue.code || 'sim') + index"
-                            class="error"
+                            :class="issue.blocking ? 'error' : 'warning'"
                             type="button"
                             @click="focusSimulationIssue(issue)"
                           >
-                            <b>停在节点</b>
+                            <b>{{ issue.blocking ? '阻断节点' : '预期失败' }}</b>
                             <span>
                               <strong>{{ issue.code }}</strong>
                               <small>{{ issue.message }}</small>
@@ -296,15 +296,15 @@
                           </button>
                         </div>
                         <div v-if="simulationRoutes.length" class="sim-routes">
-                          <div class="sim-routes-title">推演路径明细 ({{ simulationRoutes.length }} 条)</div>
+                          <div class="sim-routes-title">结构路径覆盖 ({{ simulationRoutes.length }} 条)</div>
                           <button
                             v-for="(route, index) in simulationRoutes"
                             :key="'route-' + index"
                             type="button"
                             class="sim-route"
-                            :class="{ failed: !lastCheck?.walkable }"
+                            :class="{ failed: !lastCheck?.walkable || isExpectedFailurePath(route) }"
                           >
-                            <span class="sim-route-label">{{ lastCheck?.walkable ? '路径 ' + (index + 1) : '阻断路径' }}</span>
+                            <span class="sim-route-label">{{ isExpectedFailurePath(route) ? '预期失败路径' : lastCheck?.walkable ? '到达 END 的路径' : '未完成路径' }}</span>
                             <span class="sim-route-nodes">
                               <template v-for="(name, nodeIndex) in route" :key="name + nodeIndex">
                                 <span class="sim-node" :class="{ 'is-end': nodeIndex === route.length - 1 }" @click="openNodeDrawer(name)">{{ name }}</span>
@@ -313,7 +313,8 @@
                             </span>
                           </button>
                         </div>
-                        <div v-else-if="lastCheck?.walkable" class="check-idle">执行链路推演已通过，所有可达路径与设备节点均已验证。</div>
+                        <div v-if="lastCheck?.walkable && lastSimulationReport?.expectedFailurePaths?.length" class="check-idle">完整性校验通过：所有推演路径均到达 END 或明确的失败终点。失败终点仍表示该模拟路径执行失败。</div>
+                        <div v-else-if="!simulationRoutes.length && lastCheck?.walkable" class="check-idle">结构检查通过：可达路径已覆盖，设备节点的临时探测已通过；这不代表运行时条件分支的场景结果。</div>
                       </template>
                     </div>
                   </div>
@@ -373,6 +374,7 @@ import WorkflowNodeInspector from './components/WorkflowNodeInspector.vue'
 import { invalidateFrontendContractMetadata, loadFrontendContractMetadata } from '../../../services/frontendContractMetadata.js'
 import { workflowApi } from '../../../services/workflowApi.js'
 import { adoptPreparedWorkflow, indexWorkflowIssues, toDesignerWorkflow, toWorkflowModelDocument, workflowModelName } from '../../../utils/workflowAuthoring.js'
+import { analyzeWorkflowGraph } from '../../../utils/workflowGraph.js'
 import { configureWorkflowNodeTemplates, createDeviceNode, createFunctionNode, createSubflowNode, rehydrateWorkflowNodes, removePort, validateNodeDefinition } from '../../../utils/workflowNodeDefinition.js'
 import { canDragWorkflowResource, canPublishWorkflow, clearWorkflowCanvas, workflowCheckFingerprint, workflowLibraryGroups, workflowNodeConnectionIssues, workflowStatusLabel, workflowSuccessorConflict, workflowUnconnectedPortIssues, workflowVersionLabel } from '../../../utils/workflowDesignerRules.js'
 
@@ -411,6 +413,10 @@ const simulationRoutes = computed(() => {
   if (Array.isArray(report.pathTaken) && report.pathTaken.length) return [report.pathTaken]
   return []
 })
+const isExpectedFailurePath = (route: string[]) => {
+  const failurePaths = lastSimulationReport.value?.expectedFailurePaths || []
+  return failurePaths.some((failurePath: string[]) => JSON.stringify(failurePath) === JSON.stringify(route))
+}
 const deleteLoading = ref(false)
 const generating = ref(false)
 const resourceKeyword = ref('')
@@ -512,6 +518,17 @@ const executionConnectionCount = computed(() => executionConnections.value.lengt
 const deviceNodeCount = computed(() => form.nodesDef.filter((node:any) => node.nodeType === 'DEV_NODE').length)
 const hasSingleStartEnd = computed(() => form.nodesDef.filter((node:any) => node.functionType === 'START').length === 1 && form.nodesDef.filter((node:any) => node.functionType === 'END').length === 1)
 const selectedEdge = computed(() => flowEdges.value.find(edge => edge.id === selectedEdgeId.value) || null)
+const selectedInterfaceConnection = computed(() => {
+  const edge = selectedEdge.value
+  if (!edge || edge.data?.connectionKind === 'PORT') return null
+  const source = editorNodeName(edge.source)
+  const target = editorNodeName(edge.target)
+  const sourceInterface = safeParseHandle(edge.sourceHandle).name
+  const targetInterface = safeParseHandle(edge.targetHandle).name
+  return executionConnections.value.find((connection:any) =>
+    connection.source?.nodeName === source && connection.source?.interfaceName === sourceInterface
+    && connection.target?.nodeName === target && connection.target?.interfaceName === targetInterface) || null
+})
 const selectedEdgeDetails = computed(() => {
   const edge = selectedEdge.value
   if (!edge) return { kind: 'INTERFACE', title: '-', rows: [] }
@@ -763,8 +780,6 @@ function buildFlowValidationIssues():ValidationIssue[] {
   if (ends.length !== 1) push({ code:'end-count', severity:'error', scope:'flow', title:ends.length ? '结束节点过多' : '缺少结束节点', detail:ends.length ? `当前有 ${ends.length} 个结束节点，请仅保留一个。` : '请添加一个结束节点。' })
 
   const nodeNames = new Set(form.nodesDef.map((node:any) => node.name))
-  const outgoing = new Map<string,string[]>([...nodeNames].map(name => [name, []]))
-  const incoming = new Map<string,string[]>([...nodeNames].map(name => [name, []]))
   executionConnections.value.forEach((connection:any, index:number) => {
     const source = connection.source?.nodeName
     const target = connection.target?.nodeName
@@ -772,8 +787,6 @@ function buildFlowValidationIssues():ValidationIssue[] {
       push({ code:`dangling-${index}`, severity:'error', scope:'flow', title:'存在失效连接', detail:'请删除该连接，或重新连接有效节点。' })
       return
     }
-    outgoing.get(source)?.push(target)
-    incoming.get(target)?.push(source)
   })
 
   workflowNodeConnectionIssues(form.nodesDef, executionConnections.value).forEach((issue:any) => push({
@@ -783,15 +796,17 @@ function buildFlowValidationIssues():ValidationIssue[] {
     title:`${issue.nodeName}：${issue.title}`,
   }))
 
-  const indegree = new Map<string,number>([...nodeNames].map(name => [name, incoming.get(name)?.length || 0]))
-  const queue = [...nodeNames].filter(name => indegree.get(name) === 0)
-  let visited = 0
-  while (queue.length) {
-    const name = queue.shift() as string
-    visited++
-    ;(outgoing.get(name) || []).forEach(target => { const next = (indegree.get(target) || 0) - 1; indegree.set(target, next); if (next === 0) queue.push(target) })
-  }
-  if (form.nodesDef.length && visited !== form.nodesDef.length) push({ code:'graph-cycle', severity:'error', scope:'flow', title:'执行路径存在循环', detail:'请删除形成循环的执行连接。' })
+  analyzeWorkflowGraph(form.nodesDef, executionConnections.value).issues.forEach((issue:any, index:number) => {
+    const edge = Number.isInteger(issue.edgeIndex) ? executionConnections.value[issue.edgeIndex] : null
+    push({
+      code:`graph-${issue.code}-${issue.edgeIndex ?? index}`,
+      severity:'error',
+      scope:'flow',
+      title:issue.code === 'UNDECLARED_CYCLE' ? '存在未声明的循环' : '循环结构无效',
+      detail:issue.message,
+      edgeId:edge?.id,
+    })
+  })
   if (!deviceNodeCount.value && form.nodesDef.length) push({ code:'no-device-node', severity:'warning', scope:'flow', title:'流程中没有设备节点', detail:'如果该流程只负责控制或调用子流程，可以忽略此提醒。' })
   return issues
 }
@@ -873,7 +888,7 @@ async function runValidation() {
       flowModelId: form.id || undefined,
       document: payload,
     })
-    if (!simResponse.data?.success) throw Error(simResponse.data?.message || '执行链路推演失败')
+    if (!simResponse.data?.success) throw Error(simResponse.data?.message || '结构检查失败')
     const report = simResponse.data.data
     lastCheck.value = {
       fingerprint,
@@ -883,12 +898,12 @@ async function runValidation() {
       walkable: !!report?.walkable,
     }
     walkExpanded.value = !report?.walkable
-    if (report?.walkable) ElMessage.success('校验通过：流程定义与执行推演均已通过')
-    else ElMessage.error(report?.issues?.[0]?.message || '执行链路推演未通过')
+    if (report?.walkable) ElMessage.success('校验通过：流程定义与结构检查均已通过')
+    else ElMessage.error(report?.issues?.[0]?.message || '结构检查未通过')
   } catch (error:any) {
     const simulationError = error.code === 'ECONNABORTED'
-      ? '执行链路推演等待超过 10 分 30 秒，请检查后端仿真报告与当前设备节点'
-      : error.response?.data?.message || error.message || '校验失败'
+      ? '结构检查等待超过 10 分 30 秒，请检查后端报告与当前设备节点'
+      : error.response?.data?.message || error.message || '结构检查失败'
     if (checkPhase.value === 'walk') {
       lastCheck.value = {
         fingerprint,

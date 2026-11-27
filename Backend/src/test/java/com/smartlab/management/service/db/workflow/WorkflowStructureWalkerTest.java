@@ -3,6 +3,7 @@ package com.smartlab.management.service.db.workflow;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.smartlab.adapter.InProcessAdapterSimulator;
 import com.smartlab.engine.connection.InterfaceConnectionCatalog;
+import com.smartlab.engine.connection.InterfaceConnectionCatalog;
 import com.smartlab.engine.statemachine.StateMachineCommandPort;
 import com.smartlab.engine.workflow.WorkflowDefinitionCompiler;
 import com.smartlab.global.util.JsonNodeSupport;
@@ -33,6 +34,35 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class WorkflowStructureWalkerTest {
+    @Test
+    void declaredFeedbackEdgeIsCoveredOnceAndDoesNotFailStructuralTraversal() {
+        WorkflowDefinitionCompiler.CompiledWorkflow compiled = loopWorkflow();
+        WorkflowStructureWalker walker = new WorkflowStructureWalker(mock(WorkflowService.class),
+                mock(InterfaceConnectionCatalog.class), mock(StateMachineCommandPort.class),
+                mock(DeviceTwinStateService.class), mock(InProcessAdapterSimulator.class));
+        WorkflowStructureWalker.WalkResult result = walker.walk(compiled, JsonNodeSupport.arrayNode(),
+                1L, Map.of(), Instant.now().plusSeconds(5));
+
+        assertTrue(result.walkable(), () -> result.issues().toString());
+        assertEquals(List.of("start", "retry", "body", "end"), result.pathTaken());
+        assertTrue(result.paths().stream().anyMatch(path -> path.equals(List.of("start", "retry", "body", "end"))));
+    }
+
+    @Test
+    void unmarkedCycleIsCoveredOnceAndDoesNotFailStructuralTraversal() {
+        WorkflowDefinitionCompiler.CompiledWorkflow compiled = loopWorkflowWithoutPolicy();
+        WorkflowStructureWalker walker = new WorkflowStructureWalker(mock(WorkflowService.class),
+                mock(InterfaceConnectionCatalog.class), mock(StateMachineCommandPort.class),
+                mock(DeviceTwinStateService.class), mock(InProcessAdapterSimulator.class));
+
+        WorkflowStructureWalker.WalkResult result = walker.walk(compiled, JsonNodeSupport.arrayNode(),
+                1L, Map.of(), Instant.now().plusSeconds(5));
+
+        assertTrue(result.walkable(), () -> result.issues().toString());
+        assertEquals(List.of("start", "retry", "body", "end"), result.pathTaken());
+        assertTrue(result.paths().stream().anyMatch(path -> path.equals(List.of("start", "retry", "body", "end"))));
+    }
+
 
     @Test
     void walksBothBranchEdgesWithoutReadingAttributes() {
@@ -48,7 +78,7 @@ class WorkflowStructureWalkerTest {
         WorkflowStructureWalker.WalkResult result = walker.walk(1L, Map.of(), Instant.now().plusSeconds(5));
 
         assertTrue(result.walkable());
-        assertEquals(List.of("start", "branch", "heat", "merge", "cool", "end"), result.pathTaken());
+        assertEquals(List.of("start", "branch", "heat", "merge", "end", "cool"), result.pathTaken());
         assertEquals(List.of(
                 List.of("start", "branch", "heat", "merge", "end"),
                 List.of("start", "branch", "cool", "merge", "end")), result.paths());
@@ -67,7 +97,7 @@ class WorkflowStructureWalkerTest {
                 null, Map.of(), Instant.now().plusSeconds(5));
 
         assertTrue(result.walkable());
-        assertEquals(List.of("start", "branch", "heat", "merge", "cool", "end"), result.pathTaken());
+        assertEquals(List.of("start", "branch", "heat", "merge", "end", "cool"), result.pathTaken());
         verify(workflows, never()).compileDefinition(any());
         verify(workflows, never()).getDefinition(any(Long.class));
         verify(commands, never()).dispatchInputSignal(anyLong(), anyString(), anyString(), any());
@@ -98,10 +128,12 @@ class WorkflowStructureWalkerTest {
             int n = polls.incrementAndGet();
             DeviceTwinStates twin = new DeviceTwinStates();
             twin.setInstanceId(90L);
-            if (n == 1 || n == 3) {
+            if (n == 1 || n == 4) {
                 twin.setCurrentCmdState("SENT");
-            } else if (n == 2 || n == 4) {
+            } else if (n == 2 || n == 5) {
                 twin.setCurrentCmdState("RUNNING");
+            } else if (n == 3 || n == 6) {
+                twin.setCurrentCmdState("IDLE");
             } else {
                 twin.setCurrentCmdState("COMPLETED");
             }
@@ -321,6 +353,34 @@ class WorkflowStructureWalkerTest {
         refs.put("merge", 5L);
         refs.put("end", 6L);
         return new WorkflowDefinitionCompiler.CompiledWorkflow(nodes, outgoing, incoming, refs, 1L, 6L);
+    }
+
+    private WorkflowDefinitionCompiler.CompiledWorkflow loopWorkflow() {
+        return loopWorkflow(true);
+    }
+
+    private WorkflowDefinitionCompiler.CompiledWorkflow loopWorkflowWithoutPolicy() {
+        return loopWorkflow(false);
+    }
+
+    private WorkflowDefinitionCompiler.CompiledWorkflow loopWorkflow(boolean declared) {
+        Map<Long, com.fasterxml.jackson.databind.JsonNode> nodes = new LinkedHashMap<>();
+        nodes.put(1L, func("start", "START"));
+        nodes.put(2L, func("retry", "BRANCH"));
+        nodes.put(3L, func("body", "BRANCH"));
+        nodes.put(4L, func("end", "END"));
+        WorkflowDefinitionCompiler.Connection begin = conn(1, "out", 2, "in");
+        WorkflowDefinitionCompiler.Connection forward = conn(2, "out", 3, "in");
+        WorkflowDefinitionCompiler.Connection feedback = declared
+                ? new WorkflowDefinitionCompiler.Connection(3, "retry", 2, "loop-in", "retry", 3)
+                : conn(3, "retry", 2, "loop-in");
+        WorkflowDefinitionCompiler.Connection exit = conn(3, "exit", 4, "in");
+        Map<Long, List<WorkflowDefinitionCompiler.Connection>> outgoing = Map.of(
+                1L, List.of(begin), 2L, List.of(forward), 3L, List.of(feedback, exit), 4L, List.of());
+        Map<Long, List<WorkflowDefinitionCompiler.Connection>> incoming = Map.of(
+                1L, List.of(), 2L, List.of(begin, feedback), 3L, List.of(forward), 4L, List.of(exit));
+        return new WorkflowDefinitionCompiler.CompiledWorkflow(nodes, outgoing, incoming,
+                Map.of("start", 1L, "retry", 2L, "body", 3L, "end", 4L), 1L, 4L);
     }
 
     private WorkflowDefinitionCompiler.CompiledWorkflow twoDevices() {

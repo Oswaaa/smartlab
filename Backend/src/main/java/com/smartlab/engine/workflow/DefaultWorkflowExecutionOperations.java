@@ -107,7 +107,9 @@ public class DefaultWorkflowExecutionOperations implements WorkflowExecutionOper
 
     @Override
     public String ensureMessageId(TaskStep step, long deviceInstanceId, String capabilityName) {
-        String seed = "workflow:" + step.getTaskId() + ":" + step.getId() + ":"
+        long executionNo = step.getVariableSpace() == null ? 0L
+                : step.getVariableSpace().path("_executionNo").asLong(0L);
+        String seed = "workflow:" + step.getTaskId() + ":" + step.getId() + ":" + executionNo + ":"
                 + deviceInstanceId + ":" + capabilityName;
         return UUID.nameUUIDFromBytes(seed.getBytes(StandardCharsets.UTF_8)).toString();
     }

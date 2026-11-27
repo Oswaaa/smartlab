@@ -72,7 +72,8 @@ class InterfaceConnectionForwarderTest {
 
         ArgumentCaptor<com.fasterxml.jackson.databind.JsonNode> snapshot =
                 ArgumentCaptor.forClass(com.fasterxml.jackson.databind.JsonNode.class);
-        verify(runtime).updateInputSnapshot(eq(step), snapshot.capture());
+        verify(runtime).receiveWorkflowEvent(eq(step), snapshot.capture(), eq("state-in"),
+                eq("CMD_STATE"), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
         assertThat(WorkflowInterfaceSnapshots.find(snapshot.getValue(), "state-in")
                 .path("signalName").asText()).isEqualTo("CMD_STATE");
     }
@@ -136,7 +137,9 @@ class InterfaceConnectionForwarderTest {
                 .put("deviceInstanceId", 99L).put("messageId", "m-1").put("stateName", "IDLE"));
         forwarder.onStateMachineSignal(new StateMachineInterfaceSignalEvent(
                 99L, "Interface_state_out", "STATE", idle, Map.of()));
-        verify(runtime).updateInputSnapshot(eq(step), org.mockito.ArgumentMatchers.any());
+        verify(runtime, org.mockito.Mockito.atLeastOnce()).receiveWorkflowEvent(eq(step),
+                org.mockito.ArgumentMatchers.any(), eq("state-in"), eq("CMD_STATE"),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
     }
 
     @Test
@@ -250,7 +253,9 @@ class InterfaceConnectionForwarderTest {
         org.mockito.Mockito.doAnswer(invocation -> {
             step.setInterfaceInSnapshot(invocation.getArgument(1));
             return null;
-        }).when(runtime).updateInputSnapshot(eq(step), org.mockito.ArgumentMatchers.any());
+        }).when(runtime).receiveWorkflowEvent(eq(step), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
     }
 
     private Task task() {

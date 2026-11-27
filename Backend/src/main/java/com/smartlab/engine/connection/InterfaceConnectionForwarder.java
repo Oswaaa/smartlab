@@ -37,7 +37,6 @@ import java.util.Set;
  */
 @Service
 public class InterfaceConnectionForwarder {
-    private static final Set<String> TERMINAL_NODE_STATES = Set.of("SUCCEEDED", "FAILED", "TERMINATED");
     private static final Set<String> DEVICE_EDGE_STATES = Set.of("RUNNING", "TERMINATING");
     private static final Set<String> TERMINAL_COMMAND_STATES = Set.of("COMPLETED", "FAILED", "ABORTED");
 
@@ -133,9 +132,16 @@ public class InterfaceConnectionForwarder {
             FlowNode target = nodeByRef(sourceNode.getFlowModelId(), connection.targetNodeIdRef());
             JsonNode targetInterface = interfaceByName(target, connection.targetInterface());
             if (!allows(targetInterface, signalName)) continue;
-            TaskStep targetStep = runtime.createStep(task, target, sourceStep.getParentStepId(),
-                    sourceStep.getStepDepth(), null);
-            if (TERMINAL_NODE_STATES.contains(targetStep.getNodeStatus())) continue;
+            JsonNode sourceVariables = sourceStep.getVariableSpace();
+            Long parentExecutionNo = sourceVariables != null
+                    && sourceVariables.path("_parentExecutionNo").canConvertToLong()
+                    ? sourceVariables.path("_parentExecutionNo").asLong() : null;
+            TaskStep targetStep = parentExecutionNo == null
+                    ? runtime.createStep(task, target, sourceStep.getParentStepId(), sourceStep.getStepDepth(), null)
+                    : runtime.createStep(task, target, sourceStep.getParentStepId(), sourceStep.getStepDepth(),
+                            null, parentExecutionNo);
+            if (("FAILED".equals(targetStep.getNodeStatus()) || "TERMINATED".equals(targetStep.getNodeStatus()))
+                    || ("SUCCEEDED".equals(targetStep.getNodeStatus()) && !allowsReentry(target))) continue;
             index.upsert(new LiveInterfaceConnection("NODE_TO_NODE", task.getId(), sourceNode.getFlowModelId(),
                     sourceNode.getNodeIdRef(), target.getNodeIdRef(), sourceInterfaceName,
                     connection.targetInterface(), null, null, sourceStep.getId(), targetStep.getId()));
@@ -145,8 +151,15 @@ public class InterfaceConnectionForwarder {
             ArrayNode input = WorkflowInterfaceSnapshots.withSignal(
                     targetStep.getInterfaceInSnapshot(), target.getInterfaces(), "IN",
                     connection.targetInterface(), signalName, payload.isObject() ? payload : null);
-            if (!input.equals(targetStep.getInterfaceInSnapshot())) {
-                runtime.updateInputSnapshot(targetStep, input);
+            boolean snapshotChanged = !input.equals(targetStep.getInterfaceInSnapshot());
+            String eventId = connection.loopId() == null
+                    ? runtime.receiveWorkflowEvent(targetStep, input, connection.targetInterface(), signalName,
+                            payload.isObject() ? payload : null, null)
+                    : runtime.receiveWorkflowEvent(targetStep, input, connection.targetInterface(), signalName,
+                            payload.isObject() ? payload : null, null,
+                            connection.loopId(), connection.maxTraversals());
+            if (connection.loopId() != null && eventId == null) continue;
+            if (snapshotChanged) {
                 runtime.appendStepLog(task, targetStep, "INFO", WorkflowExecutionLogs.received(
                         nodeName(target), target.getNodeIdRef(), connection.targetInterface(), signalName,
                         payload.isObject() ? payload : null));
@@ -349,8 +362,11 @@ public class InterfaceConnectionForwarder {
                     step.getInterfaceInSnapshot(), node.getInterfaces(), "IN", inbound.targetInterfaceName(),
                     signalName, payload.isObject() ? payload : null);
             boolean snapshotChanged = !input.equals(step.getInterfaceInSnapshot());
+            String deviceEventId = payload.path("messageId").asText("") + ":" + signalName + ":"
+                    + event.signal().path("timestamp").asText("");
+            runtime.receiveWorkflowEvent(step, input, inbound.targetInterfaceName(), signalName,
+                    payload.isObject() ? payload : null, deviceEventId.equals(":" + signalName + ":") ? null : deviceEventId);
             if (snapshotChanged) {
-                runtime.updateInputSnapshot(step, input);
                 runtime.appendStepLog(task, step, "INFO", WorkflowExecutionLogs.received(
                         nodeName(node), node.getNodeIdRef(), inbound.targetInterfaceName(), signalName,
                         payload.isObject() ? payload : null));
@@ -359,7 +375,7 @@ public class InterfaceConnectionForwarder {
             if (mapped != null && !mapped.isEmpty()) {
                 runtime.mergeVariableSpace(step, mapped);
             }
-            return snapshotChanged;
+            return true;
         }
     }
 
@@ -370,6 +386,15 @@ public class InterfaceConnectionForwarder {
         } catch (RuntimeException ignored) {
             return null;
         }
+    }
+
+    private boolean allowsReentry(FlowNode node) {
+        if (node == null || node.getLifecycle() == null || !node.getLifecycle().path("transitions").isArray()) return false;
+        for (JsonNode transition : node.getLifecycle().path("transitions")) {
+            if ("SUCCEEDED".equals(transition.path("fromStateName").asText())
+                    && "RUNNING".equals(transition.path("toStateName").asText())) return true;
+        }
+        return false;
     }
 
     private Long resolveInstanceOrNull(Task task, TaskStep step, FlowNode node) {

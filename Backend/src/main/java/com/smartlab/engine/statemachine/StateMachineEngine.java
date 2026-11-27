@@ -9,6 +9,7 @@ import com.smartlab.engine.observation.ObservationSnapshot;
 import com.smartlab.engine.observation.device.DeviceTwinSnapshot;
 import com.smartlab.engine.observation.device.DeviceTwinSnapshotRegistry;
 import com.smartlab.engine.observation.statemachine.StateMachineObservationRegistry;
+import com.smartlab.engine.workflow.WorkflowInterfaceSnapshots;
 import com.smartlab.engine.statemachine.action.StateMachineActionExecutor;
 import com.smartlab.engine.statemachine.action.StateMachineActionRegistry;
 import com.smartlab.engine.statemachine.IntrinsicConstraintPlanRegistry.CompiledIntrinsicConstraint;
@@ -181,6 +182,22 @@ public class StateMachineEngine implements StateMachineCommandPort {
                         runtime.removeExecution(normal);
                         resetTerminalCommandState(instance, model, twinState,
                                 "", "", emitted);
+                    }
+                } else if (normal != null && normal.attachedAbortExecution() != null) {
+                    DeviceStateMachineRuntime.CommandExecution abort = normal.attachedAbortExecution();
+                    if (!SystemExecutionContract.terminalCommandStateNames().contains(abort.state())
+                            && abort.startedAt() != null
+                            && Duration.between(abort.startedAt(), now).getSeconds() >= commandTimeoutSeconds) {
+                        log.warn("设备终止指令超时，原指令转为FAILED并复位: instanceId={}, capability={}, messageId={}",
+                                instanceId, abort.capabilityName(), normal.messageId());
+                        IntrinsicConstraintPlan plan = requireRuntimePlan(instanceId);
+                        DeviceInstances instance = plan.instance();
+                        DeviceModels model = plan.model();
+                        DeviceTwinStates twinState = inMemoryTwinState(plan, null);
+                        List<ObjectNode> emitted = new ArrayList<>();
+                        transitionNormalState(instance, model, twinState, "", "", normal, "FAILED", emitted);
+                        runtime.removeExecution(normal);
+                        resetTerminalCommandState(instance, model, twinState, "", "", emitted);
                     }
                 }
             } catch (Exception e) {
@@ -394,6 +411,10 @@ public class StateMachineEngine implements StateMachineCommandPort {
     @Override
     public List<ObjectNode> dispatchInputSignal(Long deviceInstanceId, String interfaceName,
                                                  String signalName, Map<String, Object> context) {
+        IntrinsicConstraintPlan plan = requireRuntimePlan(deviceInstanceId);
+        if (!requireInputInterface(plan.model().getStateMachineInterfaces(), interfaceName, signalName)) {
+            throw new IllegalArgumentException("状态机输入接口不接受信号: " + interfaceName + "." + signalName);
+        }
         return dispatchSignal(deviceInstanceId, interfaceName, signalName, context);
     }
 
@@ -416,7 +437,11 @@ public class StateMachineEngine implements StateMachineCommandPort {
                                                   String interfaceName, String signalName,
                                                   Map<String, Object> executionContext) {
         Long instanceId = instance.getId();
-        requireInputInterface(model.getStateMachineInterfaces(), interfaceName, signalName);
+        if (!requireInputInterface(model.getStateMachineInterfaces(), interfaceName, signalName)) {
+            log.warn("忽略状态机输入接口未声明的信号, instanceId={}, interface={}, signal={}",
+                    instanceId, interfaceName, signalName);
+            return List.of();
+        }
         DeviceTwinStates twinState;
         if (stateObservations == null) {
             twinState = deviceTwinStateService.getByInstanceId(instanceId);
@@ -479,8 +504,14 @@ public class StateMachineEngine implements StateMachineCommandPort {
                                                 DeviceModels model, DeviceTwinStates twinState, String interfaceName,
                                                 String signalName, Map<String, Object> original) {
         DeviceStateMachineRuntime.CommandExecution normal = recoverNormalExecution(runtime, instance, model, twinState);
-        if (alreadyAborting(runtime, twinState, model)) return List.of();
-        if (normal == null || !isAbortable(normal.state()) || normal.attachedAbortExecution() != null) return List.of();
+        if (runtime.terminationExecution() != null) return List.of();
+        if (normal != null && normal.attachedAbortExecution() != null) return List.of();
+        if (normal == null) {
+            throw new IllegalStateException("设备当前指令上下文无法恢复，拒绝把终止请求当成设备忙重试");
+        }
+        if (!isAbortable(normal.state())) {
+            throw new IllegalStateException("设备普通指令当前状态不可终止: " + normal.state());
+        }
         String explicit = text(original.get("messageId"));
         if (!explicit.isBlank() && !explicit.equals(normal.messageId())) {
             throw new IllegalArgumentException("终止目标messageId与当前普通命令不一致");
@@ -622,8 +653,18 @@ public class StateMachineEngine implements StateMachineCommandPort {
         }
         boolean completed = "COMPLETED".equals(nextState);
         runtime.removeExecution(execution);
-        if (completed) completeAbortTargets(runtime, instance, model, twinState, interfaceName, signalName,
-                execution.affectedMessageIds(), emitted);
+        if (execution.role() == DeviceStateMachineRuntime.ExecutionRole.ATTACHED_ABORT) {
+            if (completed) {
+                completeAbortTargets(runtime, instance, model, twinState, interfaceName, signalName,
+                        execution.affectedMessageIds(), emitted);
+            } else {
+                failAbortTargets(runtime, instance, model, twinState, interfaceName, signalName,
+                        execution.affectedMessageIds(), emitted);
+            }
+        } else if (completed) {
+            completeAbortTargets(runtime, instance, model, twinState, interfaceName, signalName,
+                    execution.affectedMessageIds(), emitted);
+        }
         if (execution.publishesLifecycle()) {
             resetTerminalCommandState(instance, model, twinState, interfaceName, signalName, emitted);
         }
@@ -636,6 +677,17 @@ public class StateMachineEngine implements StateMachineCommandPort {
         if (normal == null || !affectedMessageIds.contains(normal.messageId())
                 || SystemExecutionContract.terminalCommandStateNames().contains(normal.state())) return;
         transitionNormalState(instance, model, twinState, interfaceName, signalName, normal, "ABORTED", emitted);
+        runtime.removeExecution(normal);
+        resetTerminalCommandState(instance, model, twinState, interfaceName, signalName, emitted);
+    }
+
+    private void failAbortTargets(DeviceStateMachineRuntime runtime, DeviceInstances instance, DeviceModels model,
+                                  DeviceTwinStates twinState, String interfaceName, String signalName,
+                                  Set<String> affectedMessageIds, List<ObjectNode> emitted) {
+        DeviceStateMachineRuntime.CommandExecution normal = runtime.normalExecution();
+        if (normal == null || !affectedMessageIds.contains(normal.messageId())
+                || SystemExecutionContract.terminalCommandStateNames().contains(normal.state())) return;
+        transitionNormalState(instance, model, twinState, interfaceName, signalName, normal, "FAILED", emitted);
         runtime.removeExecution(normal);
         resetTerminalCommandState(instance, model, twinState, interfaceName, signalName, emitted);
     }
@@ -948,16 +1000,17 @@ public class StateMachineEngine implements StateMachineCommandPort {
                     || expectedMessageId.equals(runtime.normalExecution().messageId()) ? runtime.normalExecution() : null;
         }
         if (taskStepMapper == null || !isAbortable(currentCommandState(twinState, model))) return null;
-        List<JsonNode> candidates = taskStepMapper.selectList(Wrappers.<TaskStep>lambdaQuery()
-                        .in(TaskStep::getNodeStatus, List.of("RUNNING", "TERMINATING")))
-                .stream().filter(step -> step.getInterfaceInSnapshot() != null && step.getInterfaceInSnapshot().isObject())
-                .map(TaskStep::getInterfaceInSnapshot)
-                .filter(snapshot -> snapshot.path("deviceInstanceId").canConvertToLong()
-                        && instance.getId().equals(snapshot.path("deviceInstanceId").asLong()))
-                .filter(snapshot -> expectedMessageId == null || expectedMessageId.isBlank()
-                        || expectedMessageId.equals(snapshot.path("messageId").asText()))
+        List<TaskStep> activeSteps = taskStepMapper.selectList(Wrappers.<TaskStep>lambdaQuery()
+                .in(TaskStep::getNodeStatus, List.of("RUNNING", "TERMINATING")));
+        List<JsonNode> candidates = activeSteps == null ? List.of() : activeSteps.stream()
+                .map(step -> workflowCommandSnapshot(step, instance.getId(), expectedMessageId))
+                .filter(snapshot -> snapshot != null)
                 .toList();
-        if (candidates.size() != 1) return null;
+        if (candidates.size() != 1) {
+            log.warn("无法从任务步骤恢复设备普通命令上下文, instanceId={}, expectedMessageId={}, candidates={}",
+                    instance.getId(), expectedMessageId, candidates.size());
+            return null;
+        }
         JsonNode snapshot = candidates.getFirst();
         String messageId = snapshot.path("messageId").asText("");
         String capabilityName = snapshot.path("capabilityName").asText("");
@@ -976,6 +1029,25 @@ public class StateMachineEngine implements StateMachineCommandPort {
         runtime.normalExecution(restored);
         log.info("从TaskStep快照恢复设备普通命令运行时, instanceId={}, messageId={}", instance.getId(), messageId);
         return restored;
+    }
+
+    private JsonNode workflowCommandSnapshot(TaskStep step, Long deviceInstanceId, String expectedMessageId) {
+        if (step == null) return null;
+        JsonNode inputSlot = WorkflowInterfaceSnapshots.find(step.getInterfaceInSnapshot(), "Interface_state_in");
+        if (!"CMD_STATE".equals(inputSlot.path("signalName").asText())) return null;
+        JsonNode inputPayload = inputSlot.path("payload");
+        if (!inputPayload.path("deviceInstanceId").canConvertToLong()
+                || !deviceInstanceId.equals(inputPayload.path("deviceInstanceId").asLong())) return null;
+        String inputMessageId = inputPayload.path("messageId").asText("");
+        if (inputMessageId.isBlank()
+                || (expectedMessageId != null && !expectedMessageId.isBlank()
+                && !expectedMessageId.equals(inputMessageId))) return null;
+
+        JsonNode outputSlot = WorkflowInterfaceSnapshots.find(step.getInterfaceOutSnapshot(), "Interface_state_out");
+        JsonNode command = outputSlot.path("payload");
+        if (!inputMessageId.equals(command.path("messageId").asText(""))
+                || command.path("capabilityName").asText("").isBlank()) return null;
+        return command;
     }
 
     private boolean isAdapterInputInterface(DeviceModels model, String interfaceName) {
@@ -1017,20 +1089,22 @@ public class StateMachineEngine implements StateMachineCommandPort {
                 }
             }
         }
-        throw new IllegalArgumentException("状态机没有可接收信号的接口: " + interfaceType + "." + signalName);
+        log.warn("忽略状态机没有可接收接口的信号, interfaceType={}, signal={}", interfaceType, signalName);
+        return null;
     }
 
-    private void requireInputInterface(JsonNode interfaces, String interfaceName, String signalName) {
+    private boolean requireInputInterface(JsonNode interfaces, String interfaceName, String signalName) {
+        if (interfaceName == null || interfaceName.isBlank()) return false;
         if (interfaces != null && interfaces.isArray()) {
             for (JsonNode item : interfaces) {
                 if (interfaceName.equals(item.path("name").asText())
                         && "IN".equals(item.path("direction").asText())
                         && contains(item.path("allowedSignals"), signalName)) {
-                    return;
+                    return true;
                 }
             }
         }
-        throw new IllegalArgumentException("状态机输入接口不接受信号: " + interfaceName + "." + signalName);
+        return false;
     }
 
     private DeviceInstances requireInstance(Long instanceId) {

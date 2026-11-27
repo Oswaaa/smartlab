@@ -171,6 +171,18 @@ public class PortConnectionPuller {
         ObjectNode updates = JsonNodeSupport.objectNode();
         updates.set(targetVariableName, value.deepCopy());
         runtime.mergeVariableSpace(targetStep, updates);
+        runtime.receivePortValueEvent(targetStep, targetPortName, targetVariableName, value,
+                portArrivalEventId(task, sourceNode, sourceStep, targetStep, targetPortName));
+    }
+
+    private String portArrivalEventId(Task task, FlowNode sourceNode, TaskStep sourceStep,
+                                      TaskStep targetStep, String targetPortName) {
+        long producerExecution = sourceStep == null || sourceStep.getVariableSpace() == null
+                ? 0 : sourceStep.getVariableSpace().path("_executionNo").asLong(0);
+        String producerId = sourceStep == null
+                ? "node-" + sourceNode.getNodeIdRef() : "step-" + sourceStep.getId();
+        return "port:" + task.getId() + ":" + producerId + ":" + producerExecution
+                + ":" + targetStep.getId() + ":" + targetPortName;
     }
 
     private JsonNode resolvePulledValue(Task task, FlowNode sourceNode, TaskStep sourceStep,

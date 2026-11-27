@@ -365,7 +365,7 @@ const availableActions = computed(() =>
   actions.value.filter(name => name !== 'EMIT' || props.interfaceItem.direction === 'OUT')
 )
 const triggers = computed<Item[]>(() => props.interfaceItem.bindingTriggers || [])
-const taskStates = ['PENDING', 'RUNNING', 'PAUSED', 'SUCCEEDED', 'FAILED', 'TERMINATING', 'TERMINATED']
+const taskStates = ['PENDING', 'RUNNING', 'PAUSED', 'SUCCEEDED', 'FAILED', 'TERMINATING', 'TERMINATED', 'ABORTED']
 
 function conditionItems(trigger: Item) {
   return workflowTriggerConditions(trigger.condition)

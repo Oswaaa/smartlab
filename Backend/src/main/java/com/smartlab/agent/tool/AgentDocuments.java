@@ -54,6 +54,17 @@ public final class AgentDocuments {
                 }
             }
         }
+        ArrayNode expectedFailurePaths = result.putArray("expectedFailurePaths");
+        if (report != null && report.expectedFailurePaths() != null) {
+            for (java.util.List<String> route : report.expectedFailurePaths()) {
+                ArrayNode one = expectedFailurePaths.addArray();
+                if (route == null) continue;
+                for (String name : route) {
+                    if (name != null && !name.isBlank()) one.add(name);
+                }
+            }
+        }
+        if (report != null && report.taskStatus() != null) result.put("taskStatus", report.taskStatus());
         result.set("issues", issuesNode(report == null ? java.util.List.of() : report.issues()));
         result.put("blocking", report == null || !report.walkable() || hasBlocking(report.issues()));
         return result;

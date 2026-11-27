@@ -28,6 +28,68 @@ class WorkflowDefinitionCompilerTest {
     }
 
     @Test
+    void compilesExplicitBoundedFeedbackConnection() {
+        WorkflowModelDocument request = cyclicDefinition();
+        ObjectNode feedback = (ObjectNode) request.getInterfaceConnections().get(2);
+        feedback.putObject("loop").put("id", "retry").put("maxTraversals", 3);
+
+        WorkflowDefinitionCompiler.CompiledWorkflow compiled = compiler.compile(request);
+
+        WorkflowDefinitionCompiler.Connection edge = compiled.outgoing(3).stream()
+                .filter(item -> item.targetNodeIdRef() == 2).findFirst().orElseThrow();
+        assertEquals("retry", edge.loopId());
+        assertEquals(3, edge.maxTraversals());
+    }
+
+    @Test
+    void compilesCycleWithoutExplicitFeedbackPolicy() {
+        WorkflowDefinitionCompiler.CompiledWorkflow compiled = compiler.compile(cyclicDefinition());
+
+        WorkflowDefinitionCompiler.Connection feedback = compiled.outgoing(3).stream()
+                .filter(item -> item.targetNodeIdRef() == 2).findFirst().orElseThrow();
+        assertEquals(null, feedback.loopId());
+    }
+
+    @Test
+    void rejectsNonPositiveLoopLimit() {
+        WorkflowModelDocument request = cyclicDefinition();
+        ((ObjectNode) request.getInterfaceConnections().get(2)).putObject("loop")
+                .put("id", "retry").put("maxTraversals", 0);
+
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> compiler.compile(request));
+
+        assertTrue(error.getMessage().contains("LOOP_LIMIT_INVALID"), error.getMessage());
+    }
+
+    private WorkflowModelDocument cyclicDefinition() {
+        WorkflowModelDocument request = WorkflowModelDocuments.of("cyclic test");
+        ObjectNode start = node(new NodeCase("FUNC_NODE", "START"));
+        start.put("name", "start");
+        ObjectNode first = node(new NodeCase("SUBFLOW_NODE", null));
+        first.put("name", "header");
+        ObjectNode feedbackInput = workflowInterface("Interface_workflow_in_1", "IN");
+        ObjectNode activate = feedbackInput.withArray("bindingTriggers").addObject();
+        activate.putObject("condition").put("object", "signalName").put("operator", "=").put("threshold", "ACTIVE");
+        activate.putObject("action").put("actionName", "UPDATE").putObject("payload")
+                .put("updateType", "NODE_LIFECYCLE").put("targetName", "RUNNING");
+        first.withArray("interfaces").add(feedbackInput);
+        ObjectNode second = node(new NodeCase("SUBFLOW_NODE", null));
+        second.put("name", "body");
+        ObjectNode end = node(new NodeCase("FUNC_NODE", "END"));
+        end.put("name", "end");
+        request.setNodes(JsonNodeSupport.arrayNode().add(start).add(first).add(second).add(end));
+        ArrayNode edges = JsonNodeSupport.arrayNode();
+        link(edges, "start", "header");
+        link(edges, "header", "body");
+        linkNamed(edges, "body", "Interface_workflow_out", "header", "Interface_workflow_in_1");
+        link(edges, "body", "end");
+        request.setInterfaceConnections(edges);
+        request.setPortConnections(JsonNodeSupport.arrayNode());
+        return request;
+    }
+
+    @Test
     void acceptsInlineConstantUpdateTriggerOnOutputInterface() {
         ObjectNode aggregate = node(new NodeCase("FUNC_NODE", "AGGREGATE"));
         aggregate.withArray("internalVariables").addObject()

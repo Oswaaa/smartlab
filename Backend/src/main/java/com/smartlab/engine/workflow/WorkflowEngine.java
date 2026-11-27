@@ -49,6 +49,7 @@ public class WorkflowEngine implements WorkflowTaskPollScheduler {
     private final WorkflowService workflowService;
     private final FlowNodeService flowNodeService;
     private final WorkflowConditionEvaluator conditionEvaluator;
+    private final WorkflowTriggerSemantics triggerSemantics = new WorkflowTriggerSemantics();
     private final ConstraintExpressionEvaluator expressionEvaluator;
     private final WorkflowActionRegistry actionRegistry;
     private final WorkflowExecutionOperations executionOperations;
@@ -213,7 +214,7 @@ public class WorkflowEngine implements WorkflowTaskPollScheduler {
                 boolean terminalAtPollStart = TERMINAL_NODE_STATES.contains(step.getNodeStatus());
                 processStep(task, step, round.node(step));
                 failTaskIfNodeFailed(task, step);
-                if (terminalAtPollStart) {
+                if (terminalAtPollStart && TERMINAL_NODE_STATES.contains(step.getNodeStatus())) {
                     FlowNode node = round.node(step);
                     if (node != null && "SUCCEEDED".equals(step.getNodeStatus())
                             && "END".equals(functionType(node))) {
@@ -246,7 +247,16 @@ public class WorkflowEngine implements WorkflowTaskPollScheduler {
             start = nodeByRef(flowModelId, compiled.startNodeIdRef());
             rounds.rememberNode(task.getId(), start);
         }
-        runtime.createStep(task, start, parentStepId, depth, null);
+        Long parentExecutionNo = null;
+        if (parentStepId != null) {
+            TaskStep parentStep = runtime.step(parentStepId);
+            JsonNode parentVariables = parentStep == null ? null : parentStep.getVariableSpace();
+            if (parentVariables != null && parentVariables.path("_executionNo").canConvertToLong()) {
+                parentExecutionNo = parentVariables.path("_executionNo").asLong();
+            }
+        }
+        if (parentExecutionNo == null) runtime.createStep(task, start, parentStepId, depth, null);
+        else runtime.createStep(task, start, parentStepId, depth, null, parentExecutionNo);
     }
 
     private void processStep(Task task, TaskStep step, FlowNode node) {
@@ -259,6 +269,7 @@ public class WorkflowEngine implements WorkflowTaskPollScheduler {
         }
         ObjectNode frozenSnapshot = actionVariables(task, step, null, node);
         portConnectionPuller.syncOutputMailbox(node, step);
+        evaluatePendingWorkflowEvents(task, step, node, frozenSnapshot);
         evaluateNodeTriggers(task, step, node, frozenSnapshot);
     }
 
@@ -275,13 +286,21 @@ public class WorkflowEngine implements WorkflowTaskPollScheduler {
         if (parentNode == null || !"SUBFLOW_NODE".equals(parentNode.getNodeType())) {
             throw new IllegalStateException("子流程END的父步骤不是SUBFLOW_NODE");
         }
-        if (TERMINAL_NODE_STATES.contains(parent.getNodeStatus())) {
+        JsonNode childVariables = endStep.getVariableSpace();
+        JsonNode parentVariables = parent.getVariableSpace();
+        if (childVariables != null && childVariables.path("_parentExecutionNo").canConvertToLong()
+                && (parentVariables == null || childVariables.path("_parentExecutionNo").asLong()
+                != parentVariables.path("_executionNo").asLong())) return;
+        if ("FAILED".equals(parent.getNodeStatus()) || "TERMINATED".equals(parent.getNodeStatus())) {
             return;
         }
+        if ("SUCCEEDED".equals(parent.getNodeStatus())
+                && !hasLifecycleTransition(parentNode, "SUCCEEDED", "RUNNING")) return;
         ArrayNode input = WorkflowInterfaceSnapshots.withSignal(
                 parent.getInterfaceInSnapshot(), parentNode.getInterfaces(), "IN",
                 "Interface_workflow_in", WorkflowNodeSignal.SUBFLOW_COMPLETED.name(), null);
-        runtime.updateInputSnapshot(parent, input);
+        runtime.receiveWorkflowEvent(parent, input, "Interface_workflow_in",
+                WorkflowNodeSignal.SUBFLOW_COMPLETED.name(), null, null);
         runtime.appendStepLog(task, parent, "INFO", WorkflowExecutionLogs.received(
                 nodeName(parentNode), parentNode.getNodeIdRef(), "Interface_workflow_in",
                 WorkflowNodeSignal.SUBFLOW_COMPLETED.name(), null));
@@ -306,6 +325,11 @@ public class WorkflowEngine implements WorkflowTaskPollScheduler {
             String interfaceName = interfaceNode.path("name").asText("");
             int triggerIndex = 0;
             for (JsonNode trigger : iterable(interfaceNode.path("bindingTriggers"))) {
+                if (!triggerSemantics.eligible(trigger.path("condition"), WorkflowTriggerSemantics.EventKind.ROUND,
+                        runtime.isLifecycleEventDrivenStep(step), runtime.isVariableEventDrivenStep(step), List.of())) {
+                    triggerIndex++;
+                    continue;
+                }
                 String fingerprint = WorkflowTriggerState.fingerprint(trigger);
                 int duplicateOrdinal = duplicateOrdinals.merge(fingerprint, 1, Integer::sum) - 1;
                 String key = WorkflowTriggerState.key(interfaceName, fingerprint, duplicateOrdinal);
@@ -342,6 +366,118 @@ public class WorkflowEngine implements WorkflowTaskPollScheduler {
             }
         }
         if (statesChanged) persistTriggerStates(step, triggerStates);
+    }
+
+    private void evaluatePendingWorkflowEvents(Task task, TaskStep step, FlowNode node,
+                                               ObjectNode frozenSnapshot) {
+        for (JsonNode event : runtime.pendingWorkflowEvents(step)) {
+            String eventId = event.path("eventId").asText("");
+            String eventType = event.path("eventType").asText("SIGNAL_RECEIVED");
+            String interfaceName = event.path("interfaceName").asText("");
+            String signalName = event.path("signalName").asText("");
+            boolean signalEvent = "SIGNAL_RECEIVED".equals(eventType);
+            boolean lifecycleEvent = "NODE_CREATED".equals(eventType)
+                    || "NODE_LIFECYCLE_CHANGED".equals(eventType);
+            boolean variableEvent = "VARIABLES_CHANGED".equals(eventType)
+                    || "PORT_VALUE_RECEIVED".equals(eventType);
+            if (eventId.isBlank() || (signalEvent && (interfaceName.isBlank() || signalName.isBlank()))
+                    || (!signalEvent && !lifecycleEvent && !variableEvent)) {
+                runtime.acknowledgeWorkflowEvent(step, eventId);
+                continue;
+            }
+            ObjectNode eventSnapshot = frozenSnapshot.deepCopy();
+            ObjectNode payload = event.path("payload").isObject()
+                    ? (ObjectNode) event.path("payload").deepCopy() : JsonNodeSupport.objectNode();
+            if (signalEvent) {
+                eventSnapshot.put("signalName", signalName);
+                if (event.path("payload").isObject()) eventSnapshot.set("payload", event.path("payload").deepCopy());
+                else eventSnapshot.remove("payload");
+            } else {
+                if (lifecycleEvent) {
+                    String afterState = payload.path("afterState").asText("");
+                    if (!afterState.isBlank()) eventSnapshot.put("nodeLifecycleState", afterState);
+                }
+                if (variableEvent && payload.path("after").isObject()) {
+                    payload.path("after").fields().forEachRemaining(entry ->
+                            eventSnapshot.set(entry.getKey(), entry.getValue().deepCopy()));
+                }
+            }
+            ObjectNode eventContext = JsonNodeSupport.objectNode();
+            eventContext.put("eventId", eventId);
+            eventContext.put("eventType", eventType);
+            if (payload.has("beforeState")) eventContext.putObject("before").put("nodeLifecycleState", payload.path("beforeState").asText());
+            if (payload.has("afterState")) eventContext.putObject("after").put("nodeLifecycleState", payload.path("afterState").asText());
+            if (variableEvent && payload.path("before").isObject()) eventContext.set("before", payload.path("before").deepCopy());
+            if (variableEvent && payload.path("after").isObject()) eventContext.set("after", payload.path("after").deepCopy());
+            if (variableEvent && payload.path("changedPaths").isArray()) eventContext.set("changedPaths", payload.path("changedPaths").deepCopy());
+            eventContext.set("payload", payload.deepCopy());
+            eventSnapshot.set("event", eventContext);
+            boolean waiting = false;
+            List<JsonNode> eventInterfaces = new java.util.ArrayList<>();
+            for (JsonNode candidate : iterable(node.getInterfaces())) {
+                if (signalEvent && !interfaceName.equals(candidate.path("name").asText())) continue;
+                eventInterfaces.add(candidate);
+            }
+            for (JsonNode interfaceNode : eventInterfaces) {
+                Map<String, Integer> duplicateOrdinals = new java.util.HashMap<>();
+                String triggerInterfaceName = interfaceNode.path("name").asText("");
+                for (JsonNode trigger : iterable(interfaceNode.path("bindingTriggers"))) {
+                    WorkflowTriggerSemantics.EventKind eventKind = signalEvent
+                            ? WorkflowTriggerSemantics.EventKind.SIGNAL
+                            : lifecycleEvent ? WorkflowTriggerSemantics.EventKind.LIFECYCLE
+                            : WorkflowTriggerSemantics.EventKind.VARIABLES;
+                    List<String> changedPaths = new java.util.ArrayList<>();
+                    if (payload.path("changedPaths").isArray()) {
+                        payload.path("changedPaths").forEach(item -> changedPaths.add(item.asText("")));
+                    }
+                    boolean eligible = triggerSemantics.eligible(trigger.path("condition"), eventKind,
+                            false, false, changedPaths);
+                    if (!eligible) continue;
+                    String fingerprint = WorkflowTriggerState.fingerprint(trigger);
+                    int duplicateOrdinal = duplicateOrdinals.merge(fingerprint, 1, Integer::sum) - 1;
+                    String receipt = eventId + "::" + triggerInterfaceName + "::" + fingerprint
+                            + "::" + duplicateOrdinal;
+                    JsonNode receipts = step.getVariableSpace() == null
+                            ? null : step.getVariableSpace().path("_workflowEventReceipts");
+                    if (receipts != null && receipts.path(receipt).asBoolean(false)) continue;
+                    if (!conditionEvaluator.evaluate(trigger.path("condition"), eventSnapshot)) {
+                        recordWorkflowEventReceipt(step, receipt);
+                        continue;
+                    }
+                    ObjectNode triggerSnapshot = eventSnapshot.deepCopy();
+                    if (lifecycleEvent) triggerSnapshot = interfaceVariables(step, interfaceNode, triggerSnapshot);
+                    String lifecycleBefore = step.getNodeStatus();
+                    WorkflowActionResult result = WorkflowActionResult.continueExecution();
+                    for (JsonNode actionNode : WorkflowTriggerState.actions(trigger)) {
+                        result = executeAction(task, step, node, triggerSnapshot,
+                                WorkflowActionDefinition.from(actionNode));
+                        if (result.emittedInterfaceName() != null && !result.emittedInterfaceName().isBlank()) {
+                            result = routeEmission(task, step, node, result);
+                        }
+                        if (result.status() == WorkflowActionStatus.WAIT_DEVICE_IDLE) break;
+                    }
+                    if (!java.util.Objects.equals(lifecycleBefore, step.getNodeStatus())) markRoundDirty();
+                    if (result.status() == WorkflowActionStatus.WAIT_DEVICE_IDLE) waiting = true;
+                    else recordWorkflowEventReceipt(step, receipt);
+                }
+            }
+            if (!waiting) runtime.acknowledgeWorkflowEvent(step, eventId);
+        }
+    }
+
+    private void recordWorkflowEventReceipt(TaskStep step, String receipt) {
+        ObjectNode update = JsonNodeSupport.objectNode();
+        update.putObject("_workflowEventReceipts").put(receipt, true);
+        runtime.mergeVariableSpace(step, update);
+    }
+
+    private boolean hasLifecycleTransition(FlowNode node, String from, String to) {
+        if (node == null || node.getLifecycle() == null) return false;
+        for (JsonNode transition : iterable(node.getLifecycle().path("transitions"))) {
+            if (from.equals(transition.path("fromStateName").asText())
+                    && to.equals(transition.path("toStateName").asText())) return true;
+        }
+        return false;
     }
 
     private ObjectNode interfaceVariables(TaskStep step, JsonNode interfaceNode, ObjectNode frozenSnapshot) {
@@ -642,6 +778,7 @@ public class WorkflowEngine implements WorkflowTaskPollScheduler {
         if (steps == null || steps.isEmpty()) return List.of();
         return steps.stream()
                 .filter(step -> ACTIVE_NODE_STATES.contains(step.getNodeStatus())
+                        || !runtime.pendingWorkflowEvents(step).isEmpty()
                         || (TERMINAL_NODE_STATES.contains(step.getNodeStatus())
                         && !terminalObservationSettled(step)))
                 .toList();
@@ -671,7 +808,7 @@ public class WorkflowEngine implements WorkflowTaskPollScheduler {
         if (step.getVariableSpace() != null && step.getVariableSpace().isObject())
             step.getVariableSpace().fields()
                     .forEachRemaining(entry -> {
-                        if (!"_triggerStates".equals(entry.getKey())) {
+                        if (!entry.getKey().startsWith("_")) {
                             result.set(entry.getKey(), entry.getValue().deepCopy());
                         }
                     });

@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -33,6 +34,98 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
 
 class WorkflowRuntimeServiceTest {
+    @Test
+    void storesRepeatedSignalAsOneDurableEventByEventIdAndAcknowledgesIt() {
+        TaskStepMapper steps = mock(TaskStepMapper.class);
+        WorkflowRuntimeService runtime = runtime(steps, mock(FlowNodeMapper.class));
+        TaskStep step = step("SUCCEEDED");
+        step.setVariableSpace(JsonNodeSupport.objectNode());
+        when(steps.selectById(step.getId())).thenReturn(step);
+        ArrayNode snapshot = JsonNodeSupport.arrayNode().add(JsonNodeSupport.objectNode()
+                .put("interfaceName", "workflow-in").put("signalName", "ACTIVE"));
+        ObjectNode payload = JsonNodeSupport.objectNode().put("cycle", 1);
+
+        runtime.receiveWorkflowEvent(step, snapshot, "workflow-in", "ACTIVE", payload, "event-1");
+        runtime.receiveWorkflowEvent(step, snapshot, "workflow-in", "ACTIVE", payload, "event-1");
+
+        assertEquals(1, runtime.pendingWorkflowEvents(step).size());
+        assertEquals("event-1", runtime.pendingWorkflowEvents(step).get(0).path("eventId").asText());
+        assertEquals("ACTIVE", step.getInterfaceInSnapshot().get(0).path("signalName").asText());
+        runtime.acknowledgeWorkflowEvent(step, "event-1");
+        runtime.receiveWorkflowEvent(step, snapshot, "workflow-in", "ACTIVE", payload, "event-1");
+
+        assertTrue(runtime.pendingWorkflowEvents(step).isEmpty());
+        verify(steps, times(4)).updateById(step);
+    }
+
+    @Test
+    void succeededReentryStartsANewExecutionAndClearsPreviousTiming() {
+        TaskStepMapper steps = mock(TaskStepMapper.class);
+        TaskMapper tasks = mock(TaskMapper.class);
+        FlowNodeMapper nodes = mock(FlowNodeMapper.class);
+        WorkflowRuntimeService runtime = new WorkflowRuntimeService(tasks, steps, nodes,
+                mock(ExecutionLogService.class), mock(ApplicationEventPublisher.class));
+        Task task = new Task();
+        task.setId(5L);
+        TaskStep step = step("SUCCEEDED");
+        step.setVariableSpace(JsonNodeSupport.objectNode().put("_executionNo", 1));
+        step.setStartTime(java.time.OffsetDateTime.now().minusMinutes(2));
+        step.setEndTime(java.time.OffsetDateTime.now().minusMinutes(1));
+        step.setDurationMs(60_000L);
+        ObjectNode lifecycle = JsonNodeSupport.objectNode();
+        lifecycle.putArray("states").add("PENDING").add("RUNNING").add("SUCCEEDED");
+        lifecycle.putArray("transitions").addObject()
+                .put("fromStateName", "SUCCEEDED").put("toStateName", "RUNNING");
+        FlowNode node = node(lifecycle);
+        when(steps.selectById(step.getId())).thenReturn(step);
+
+        runtime.transitionNodeLifecycle(task, step, node, "RUNNING");
+
+        assertEquals("RUNNING", step.getNodeStatus());
+        assertEquals(2, step.getVariableSpace().path("_executionNo").asInt());
+        assertNotNull(step.getStartTime());
+        assertTrue(step.getEndTime() == null);
+        assertTrue(step.getDurationMs() == null);
+    }
+
+    @Test
+    void stopsAcceptingFeedbackEventsAtTheDeclaredTraversalLimit() {
+        TaskStepMapper steps = mock(TaskStepMapper.class);
+        WorkflowRuntimeService runtime = runtime(steps, mock(FlowNodeMapper.class));
+        TaskStep step = step("RUNNING");
+        step.setVariableSpace(JsonNodeSupport.objectNode());
+        when(steps.selectById(step.getId())).thenReturn(step);
+        ArrayNode snapshot = JsonNodeSupport.arrayNode();
+
+        assertNotNull(runtime.receiveWorkflowEvent(step, snapshot, "loop-in", "ACTIVE", null,
+                "loop-event-1", "camera-retry", 2));
+        assertNotNull(runtime.receiveWorkflowEvent(step, snapshot, "loop-in", "ACTIVE", null,
+                "loop-event-2", "camera-retry", 2));
+        assertTrue(runtime.receiveWorkflowEvent(step, snapshot, "loop-in", "ACTIVE", null,
+                "loop-event-3", "camera-retry", 2) == null);
+
+        assertEquals(2, step.getVariableSpace().path("_loopTraversalCounts").path("camera-retry").asInt());
+        assertEquals(2, runtime.pendingWorkflowEvents(step).size());
+    }
+
+    @Test
+    void terminationSettlesAsAbortedWhenAnyNodeFailed() {
+        TaskMapper tasks = mock(TaskMapper.class);
+        TaskStepMapper steps = mock(TaskStepMapper.class);
+        Task task = new Task();
+        task.setId(5L);
+        task.setTaskStatus("TERMINATING");
+        when(tasks.selectById(5L)).thenReturn(task);
+        when(steps.selectCount(any())).thenReturn(0L, 1L);
+        WorkflowRuntimeService runtime = new WorkflowRuntimeService(tasks, steps, mock(FlowNodeMapper.class),
+                mock(ExecutionLogService.class), mock(ApplicationEventPublisher.class));
+
+        Task result = runtime.completeTerminationIfSettled(5L);
+
+        assertEquals("ABORTED", result.getTaskStatus());
+        verify(tasks).updateById(task);
+    }
+
     @Test
     void createStepInitializesCanonicalInputAndOutputInterfaceArrays() {
         TaskStepMapper steps = mock(TaskStepMapper.class);
@@ -102,12 +195,20 @@ class WorkflowRuntimeServiceTest {
                 .add(JsonNodeSupport.objectNode().put("name", "preset")
                         .put("dataType", "INTEGER").put("initialValue", 1)));
         when(steps.selectOne(any())).thenReturn(null);
+        doAnswer(invocation -> {
+            ((TaskStep) invocation.getArgument(0)).setId(10L);
+            return 1;
+        }).when(steps).insert(any(TaskStep.class));
 
         TaskStep created = runtime.createStep(task, node, null, 0, null);
 
         assertTrue(created.getVariableSpace().has("aggregateCount"));
         assertEquals(0, created.getVariableSpace().path("aggregateCount").asInt());
         assertEquals(7, created.getVariableSpace().path("preset").asInt());
+        assertEquals("VARIABLES_CHANGED", runtime.pendingWorkflowEvents(created).get(1)
+                .path("eventType").asText());
+        assertEquals("aggregateCount", runtime.pendingWorkflowEvents(created).get(1)
+                .path("payload").path("changedPaths").get(0).asText());
     }
 
     @Test
@@ -184,7 +285,7 @@ class WorkflowRuntimeServiceTest {
 
         assertEquals("RUNNING", step.getNodeStatus());
         assertNotNull(step.getStartTime());
-        verify(steps).updateById(step);
+        verify(steps, times(2)).updateById(step);
     }
 
     @Test
@@ -331,7 +432,7 @@ class WorkflowRuntimeServiceTest {
 
         assertDoesNotThrow(() -> runtime.beginTerminationStep(step));
         assertDoesNotThrow(() -> runtime.terminateStep(step, JsonNodeSupport.objectNode()));
-        verify(steps, times(2)).updateById(step);
+        verify(steps, times(4)).updateById(step);
     }
 
     private WorkflowRuntimeService runtime(TaskStepMapper steps, FlowNodeMapper nodes) {

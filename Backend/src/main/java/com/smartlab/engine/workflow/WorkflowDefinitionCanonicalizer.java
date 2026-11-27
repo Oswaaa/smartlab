@@ -54,6 +54,9 @@ public class WorkflowDefinitionCanonicalizer {
         mergeVariables(node, template.path("internalVariables"), path, issues);
         mergeInterfaces(node, template.path("interfaces"), path, issues);
         mergeActions(node, template.path("actions"), path, issues);
+        if (!node.has("ports") || node.get("ports") == null || node.get("ports").isNull()) {
+            node.set("ports", JsonNodeSupport.arrayNode());
+        }
         normalizeActionModel(node);
     }
 

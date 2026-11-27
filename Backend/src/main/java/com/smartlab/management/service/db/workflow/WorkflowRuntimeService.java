@@ -2,6 +2,7 @@ package com.smartlab.management.service.db.workflow;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.smartlab.global.event.TaskLifecycleObservationEvent;
 import com.smartlab.global.event.WorkflowNodeObservationEvent;
@@ -34,6 +35,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 
 @Service
 public class WorkflowRuntimeService {
@@ -86,12 +88,17 @@ public class WorkflowRuntimeService {
         Long activeCount = stepMapper.selectCount(Wrappers.<TaskStep>lambdaQuery()
                 .eq(TaskStep::getTaskId, taskId).in(TaskStep::getNodeStatus, ACTIVE_NODE_STATES));
         if (activeCount != null && activeCount > 0) return task;
-        task.setTaskStatus("TERMINATED");
+        Long failedCount = stepMapper.selectCount(Wrappers.<TaskStep>lambdaQuery()
+                .eq(TaskStep::getTaskId, taskId).eq(TaskStep::getNodeStatus, "FAILED"));
+        boolean terminationFailed = failedCount != null && failedCount > 0;
+        task.setTaskStatus("ABORTED");
         task.setEndTime(OffsetDateTime.now());
         task.setCurrentFlowNodeId(null);
         task.setCurrentNodeIdRef(null);
         taskMapper.updateById(task);
-        logService.append("TASK", taskId, null, null, "WARN", "任务终止完成");
+        logService.append("TASK", taskId, null, null, terminationFailed ? "ERROR" : "WARN",
+                terminationFailed ? "任务终止流程已收敛并标记为ABORTED；失败节点状态已保留"
+                        : "任务终止流程已收敛并标记为ABORTED");
         publishTask(task);
         releaseSimulationLeases(task);
         return task;
@@ -103,6 +110,21 @@ public class WorkflowRuntimeService {
 
     public TaskStep step(Long id) {
         return stepMapper.selectById(id);
+    }
+
+    public boolean isEventDrivenStep(TaskStep step) {
+        return step != null && step.getVariableSpace() != null
+                && "DURABLE_EVENTS_V1".equals(step.getVariableSpace().path("_eventMode").asText());
+    }
+
+    public boolean isLifecycleEventDrivenStep(TaskStep step) {
+        return isEventDrivenStep(step) || (step != null && step.getVariableSpace() != null
+                && step.getVariableSpace().path("_lifecycleEventMode").asBoolean(false));
+    }
+
+    public boolean isVariableEventDrivenStep(TaskStep step) {
+        return isEventDrivenStep(step) || (step != null && step.getVariableSpace() != null
+                && step.getVariableSpace().path("_variableEventMode").asBoolean(false));
     }
 
     public List<TaskStep> steps(Long taskId) {
@@ -117,8 +139,8 @@ public class WorkflowRuntimeService {
     }
 
     /**
-     * 本轮要刷新的步骤：仍在推进的步骤，加上调用方记下的、终态信号尚未处理完的步骤。
-     * 已经处理完的步骤不在这里返回。
+     * 本轮要刷新的步骤：仍在推进的步骤，以及调度轮次提供的已结算步骤ID。
+     * 刷新已结算步骤用于发现新写入的持久化接口事件。
      */
     public List<TaskStep> stepsForRound(Long taskId, Collection<Long> unobservedTerminalIds) {
         List<TaskStep> active = activeSteps(taskId);
@@ -143,12 +165,21 @@ public class WorkflowRuntimeService {
 
     @Transactional(rollbackFor = Exception.class)
     public TaskStep createStep(Task task, FlowNode node, Long parentStepId, int depth, JsonNode input) {
+        return createStep(task, node, parentStepId, depth, input, null);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public TaskStep createStep(Task task, FlowNode node, Long parentStepId, int depth, JsonNode input,
+                               Long parentExecutionNo) {
         var query = Wrappers.<TaskStep>lambdaQuery()
                 .eq(TaskStep::getTaskId, task.getId())
                 .eq(TaskStep::getFlowNodeId, node.getId())
                 .eq(TaskStep::getStepDepth, depth);
         if (parentStepId == null) query.isNull(TaskStep::getParentStepId);
         else query.eq(TaskStep::getParentStepId, parentStepId);
+        if (parentExecutionNo != null) {
+            query.apply("variable_space ->> '_parentExecutionNo' = {0}", parentExecutionNo.toString());
+        }
         TaskStep existing = stepMapper.selectOne(query);
         if (existing != null) return existing;
         TaskStep step = new TaskStep();
@@ -169,6 +200,10 @@ public class WorkflowRuntimeService {
         step.setPortOutSnapshot(WorkflowPortSnapshots.initialize(node.getPorts(), "OUT"));
         ObjectNode variableSpace = task.getTaskVariables() != null && task.getTaskVariables().isObject()
                 ? (ObjectNode) task.getTaskVariables().deepCopy() : JsonNodeSupport.objectNode();
+        variableSpace.put("_eventMode", "DURABLE_EVENTS_V1");
+        variableSpace.put("_lifecycleEventMode", true);
+        variableSpace.put("_variableEventMode", true);
+        if (parentExecutionNo != null) variableSpace.put("_parentExecutionNo", parentExecutionNo);
         if (node.getInVariables() != null && node.getInVariables().isArray()) {
             for (JsonNode declaration : node.getInVariables()) {
                 String name = declaration.path("name").asText("").trim();
@@ -179,6 +214,8 @@ public class WorkflowRuntimeService {
         }
         step.setVariableSpace(variableSpace);
         stepMapper.insert(step);
+        enqueueLifecycleEvent(step, "NODE_CREATED", null, "PENDING");
+        enqueueInitialVariablesEvent(step, node.getInVariables(), variableSpace);
         logService.append("TASK", task.getId(), step.getId(), null, "INFO",
                 WorkflowExecutionLogs.nodeCreated(nodeName(node), node.getNodeIdRef()));
         publishNode(step);
@@ -188,12 +225,16 @@ public class WorkflowRuntimeService {
     @Transactional(rollbackFor = Exception.class)
     public void startStep(Task task, TaskStep step) {
         if (!"PENDING".equals(step.getNodeStatus())) return;
-        requireLifecycleTransition(step, "RUNNING");
-        step.setNodeStatus("RUNNING");
-        step.setStartTime(OffsetDateTime.now());
-        stepMapper.updateById(step);
-        task.setCurrentFlowNodeId(step.getFlowNodeId());
-        task.setCurrentNodeIdRef(rootNodeIdRef(step));
+        TaskStep target = loadStepForUpdate(step);
+        if (!"PENDING".equals(target.getNodeStatus())) return;
+        requireLifecycleTransition(target, "RUNNING");
+        target.setNodeStatus("RUNNING");
+        beginExecution(target, OffsetDateTime.now());
+        stepMapper.updateById(target);
+        enqueueLifecycleEvent(target, "NODE_LIFECYCLE_CHANGED", "PENDING", "RUNNING");
+        if (target != step) copyLifecycleState(target, step);
+        task.setCurrentFlowNodeId(target.getFlowNodeId());
+        task.setCurrentNodeIdRef(rootNodeIdRef(target));
         taskMapper.updateById(task);
         logService.append("TASK", task.getId(), step.getId(), null, "INFO", "节点开始执行: " + step.getNodeIdRef());
         publishNode(step);
@@ -207,6 +248,9 @@ public class WorkflowRuntimeService {
         if (steps == null || steps.isEmpty()) return List.of();
         return steps.stream()
                 .filter(step -> ACTIVE_NODE_STATES.contains(step.getNodeStatus())
+                        || (step.getVariableSpace() != null
+                        && step.getVariableSpace().path("_workflowEvents").isArray()
+                        && !step.getVariableSpace().path("_workflowEvents").isEmpty())
                         || (TERMINAL_NODE_STATES.contains(step.getNodeStatus())
                         && !terminalObservationSettled(step)))
                 .toList();
@@ -224,8 +268,7 @@ public class WorkflowRuntimeService {
         if (task == null || step == null || node == null || targetState == null || targetState.isBlank()) {
             throw new IllegalArgumentException("节点生命周期更新上下文不完整");
         }
-        TaskStep persisted = stepMapper.selectById(step.getId());
-        TaskStep target = persisted == null ? step : persisted;
+        TaskStep target = loadStepForUpdate(step);
         if (!node.getId().equals(target.getFlowNodeId())) {
             throw new IllegalArgumentException("任务步骤与生命周期节点不匹配");
         }
@@ -234,8 +277,9 @@ public class WorkflowRuntimeService {
         requireLifecycleTransition(target, node, targetState);
         OffsetDateTime now = OffsetDateTime.now();
         target.setNodeStatus(targetState);
-        if ("RUNNING".equals(targetState) && target.getStartTime() == null) target.setStartTime(now);
-        if (TERMINAL_NODE_STATES.contains(targetState)) {
+        if ("RUNNING".equals(targetState)) {
+            beginExecution(target, now);
+        } else if (TERMINAL_NODE_STATES.contains(targetState)) {
             target.setEndTime(now);
             if (target.getStartTime() != null) {
                 target.setDurationMs(now.toInstant().toEpochMilli()
@@ -243,6 +287,7 @@ public class WorkflowRuntimeService {
             }
         }
         stepMapper.updateById(target);
+        enqueueLifecycleEvent(target, "NODE_LIFECYCLE_CHANGED", fromState, targetState);
         if (target != step) copyLifecycleState(target, step);
         if ("RUNNING".equals(targetState)) {
             task.setCurrentFlowNodeId(target.getFlowNodeId());
@@ -258,6 +303,189 @@ public class WorkflowRuntimeService {
         step.setInterfaceInSnapshot(snapshot);
         stepMapper.updateById(step);
         publishNode(step);
+    }
+
+    /** Persists the observational snapshot and a separate durable delivery event. */
+    @Transactional(rollbackFor = Exception.class)
+    public String receiveWorkflowEvent(TaskStep step, JsonNode snapshot, String interfaceName,
+                                       String signalName, JsonNode payload, String eventId) {
+        return receiveWorkflowEvent(step, snapshot, interfaceName, signalName, payload, eventId, null, 0);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public String receiveWorkflowEvent(TaskStep step, JsonNode snapshot, String interfaceName,
+                                       String signalName, JsonNode payload, String eventId,
+                                       String loopId, int maxTraversals) {
+        if (step == null || step.getId() == null || interfaceName == null || signalName == null) {
+            throw new IllegalArgumentException("工作流接口事件上下文不完整");
+        }
+        TaskStep current = stepMapper.selectByIdForUpdate(step.getId());
+        if (current == null) current = stepMapper.selectById(step.getId());
+        if (current == null) current = step;
+        String effectiveEventId = eventId == null || eventId.isBlank() ? UUID.randomUUID().toString() : eventId;
+        ObjectNode variables = current.getVariableSpace() != null && current.getVariableSpace().isObject()
+                ? (ObjectNode) current.getVariableSpace().deepCopy() : JsonNodeSupport.objectNode();
+        ArrayNode events = variables.path("_workflowEvents").isArray()
+                ? (ArrayNode) variables.path("_workflowEvents") : JsonNodeSupport.arrayNode();
+        boolean duplicate = variables.path("_workflowEventAcks").path(effectiveEventId).asBoolean(false);
+        for (JsonNode item : events) {
+            if (effectiveEventId.equals(item.path("eventId").asText())) { duplicate = true; break; }
+        }
+        if (!duplicate) {
+            if (loopId != null && !loopId.isBlank()
+                    && !incrementLoopTraversal(variables, loopId, maxTraversals)) return null;
+            ObjectNode event = events.addObject();
+            event.put("eventId", effectiveEventId);
+            event.put("eventType", "SIGNAL_RECEIVED");
+            event.put("interfaceName", interfaceName);
+            event.put("signalName", signalName);
+            if (payload != null && payload.isObject()) event.set("payload", payload.deepCopy());
+            if (loopId != null && !loopId.isBlank()) event.put("loopId", loopId);
+            variables.set("_workflowEvents", events);
+        }
+        current.setInterfaceInSnapshot(snapshot);
+        current.setVariableSpace(variables);
+        stepMapper.updateById(current);
+        step.setInterfaceInSnapshot(snapshot);
+        step.setVariableSpace(variables.deepCopy());
+        publishNode(current);
+        return effectiveEventId;
+    }
+
+    public List<JsonNode> pendingWorkflowEvents(TaskStep step) {
+        JsonNode events = step == null || step.getVariableSpace() == null
+                ? null : step.getVariableSpace().path("_workflowEvents");
+        if (events == null || !events.isArray()) return List.of();
+        List<JsonNode> result = new java.util.ArrayList<>();
+        events.forEach(event -> result.add(event.deepCopy()));
+        return List.copyOf(result);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void acknowledgeWorkflowEvent(TaskStep step, String eventId) {
+        if (step == null || step.getId() == null || eventId == null) return;
+        TaskStep current = stepMapper.selectByIdForUpdate(step.getId());
+        if (current == null) current = stepMapper.selectById(step.getId());
+        if (current == null) return;
+        ObjectNode variables = current.getVariableSpace() != null && current.getVariableSpace().isObject()
+                ? (ObjectNode) current.getVariableSpace().deepCopy() : JsonNodeSupport.objectNode();
+        JsonNode existing = variables.path("_workflowEvents");
+        if (!existing.isArray()) return;
+        ArrayNode remaining = JsonNodeSupport.arrayNode();
+        existing.forEach(event -> {
+            if (!eventId.equals(event.path("eventId").asText())) remaining.add(event.deepCopy());
+        });
+        variables.set("_workflowEvents", remaining);
+        variables.with("_workflowEventAcks").put(eventId, true);
+        current.setVariableSpace(variables);
+        step.setVariableSpace(variables.deepCopy());
+        stepMapper.updateById(current);
+        publishNode(current);
+    }
+
+    /** Persists a new port-data arrival even when its value equals the prior execution's value. */
+    @Transactional(rollbackFor = Exception.class)
+    public void receivePortValueEvent(TaskStep step, String portName, String variableName,
+                                      JsonNode value, String eventId) {
+        if (step == null || step.getId() == null || isBlank(portName) || isBlank(variableName)
+                || isBlank(eventId)) {
+            throw new IllegalArgumentException("工作流端口数据事件上下文不完整");
+        }
+        TaskStep current = loadStepForUpdate(step);
+        ObjectNode variables = current.getVariableSpace() != null && current.getVariableSpace().isObject()
+                ? (ObjectNode) current.getVariableSpace().deepCopy() : JsonNodeSupport.objectNode();
+        ArrayNode events = variables.path("_workflowEvents").isArray()
+                ? (ArrayNode) variables.path("_workflowEvents") : JsonNodeSupport.arrayNode();
+        boolean duplicate = variables.path("_workflowEventAcks").path(eventId).asBoolean(false);
+        for (JsonNode item : events) {
+            if (eventId.equals(item.path("eventId").asText())) {
+                duplicate = true;
+                break;
+            }
+        }
+        if (!duplicate) {
+            ObjectNode after = JsonNodeSupport.objectNode();
+            if (value == null || value.isNull()) after.putNull(variableName);
+            else after.set(variableName, value.deepCopy());
+            ObjectNode payload = JsonNodeSupport.objectNode();
+            payload.put("portName", portName);
+            payload.put("variableName", variableName);
+            payload.set("after", after);
+            payload.putArray("changedPaths").add(variableName);
+            events.addObject().put("eventId", eventId)
+                    .put("eventType", "PORT_VALUE_RECEIVED")
+                    .set("payload", payload);
+            variables.set("_workflowEvents", events);
+            variables.put("_variableEventMode", true);
+            current.setVariableSpace(variables);
+            step.setVariableSpace(variables.deepCopy());
+            stepMapper.updateById(current);
+            publishNode(current);
+        }
+    }
+
+    private boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
+
+    private boolean incrementLoopTraversal(ObjectNode variables, String loopId, int maxTraversals) {
+        if (maxTraversals < 1) throw new IllegalArgumentException("循环返回次数必须是正整数");
+        ObjectNode loopCounts = variables.with("_loopTraversalCounts");
+        int traversals = loopCounts.path(loopId).asInt(0);
+        if (traversals >= maxTraversals) return false;
+        loopCounts.put(loopId, traversals + 1);
+        return true;
+    }
+
+
+    private void enqueueLifecycleEvent(TaskStep step, String eventType, String beforeState, String afterState) {
+        if (step == null || step.getId() == null) return;
+        ObjectNode payload = JsonNodeSupport.objectNode();
+        if (beforeState != null) payload.put("beforeState", beforeState);
+        payload.put("afterState", afterState);
+        appendWorkflowEvent(step, eventType, payload);
+    }
+
+    private void enqueueInitialVariablesEvent(TaskStep step, JsonNode declarations, ObjectNode variables) {
+        if (declarations == null || !declarations.isArray()) return;
+        ObjectNode after = JsonNodeSupport.objectNode();
+        ArrayNode changedPaths = JsonNodeSupport.arrayNode();
+        declarations.forEach(declaration -> {
+            String name = declaration.path("name").asText("").trim();
+            if (name.isBlank() || name.startsWith("_") || !variables.has(name)) return;
+            after.set(name, variables.get(name).deepCopy());
+            changedPaths.add(name);
+        });
+        if (changedPaths.isEmpty()) return;
+        ObjectNode payload = JsonNodeSupport.objectNode();
+        ObjectNode before = JsonNodeSupport.objectNode();
+        changedPaths.forEach(path -> before.putNull(path.asText()));
+        payload.set("before", before);
+        payload.set("after", after);
+        payload.set("changedPaths", changedPaths);
+        appendWorkflowEvent(step, "VARIABLES_CHANGED", payload);
+    }
+
+    private void appendWorkflowEvent(TaskStep step, String eventType, JsonNode payload) {
+        if (step == null || step.getId() == null) return;
+        TaskStep current = stepMapper.selectByIdForUpdate(step.getId());
+        if (current == null) current = step;
+        ObjectNode variables = current.getVariableSpace() != null && current.getVariableSpace().isObject()
+                ? (ObjectNode) current.getVariableSpace().deepCopy() : JsonNodeSupport.objectNode();
+        if ("NODE_CREATED".equals(eventType) || "NODE_LIFECYCLE_CHANGED".equals(eventType)) {
+            variables.put("_lifecycleEventMode", true);
+        } else if ("VARIABLES_CHANGED".equals(eventType)) {
+            variables.put("_variableEventMode", true);
+        }
+        ArrayNode events = variables.path("_workflowEvents").isArray()
+                ? (ArrayNode) variables.path("_workflowEvents") : JsonNodeSupport.arrayNode();
+        events.addObject().put("eventId", UUID.randomUUID().toString())
+                .put("eventType", eventType).set("payload", payload == null
+                        ? JsonNodeSupport.objectNode() : payload.deepCopy());
+        variables.set("_workflowEvents", events);
+        current.setVariableSpace(variables);
+        step.setVariableSpace(variables.deepCopy());
+        stepMapper.updateById(current);
     }
 
     public void updateOutputSnapshot(TaskStep step, JsonNode snapshot) {
@@ -281,18 +509,39 @@ public class WorkflowRuntimeService {
     @Transactional(rollbackFor = Exception.class)
     public void mergeVariableSpace(TaskStep step, JsonNode values) {
         if (values == null || !values.isObject() || values.isEmpty()) return;
-        TaskStep current = step.getId() == null ? null : stepMapper.selectById(step.getId());
-        if (current == null) current = step;
+        TaskStep current = loadStepForUpdate(step);
         ObjectNode merged = current.getVariableSpace() != null && current.getVariableSpace().isObject()
                 ? (ObjectNode) current.getVariableSpace().deepCopy() : JsonNodeSupport.objectNode();
         if (alreadyContains(merged, values)) {
             step.setVariableSpace(merged.deepCopy());
             return;
         }
+        ObjectNode before = merged.deepCopy();
         deepMerge(merged, values);
+        ObjectNode beforeChanges = JsonNodeSupport.objectNode();
+        ObjectNode afterChanges = JsonNodeSupport.objectNode();
+        ArrayNode changedPaths = JsonNodeSupport.arrayNode();
+        values.fieldNames().forEachRemaining(name -> {
+            if (name.startsWith("_")) return;
+            JsonNode oldValue = before.get(name);
+            JsonNode newValue = merged.get(name);
+            if (Objects.equals(oldValue, newValue)) return;
+            if (oldValue == null) beforeChanges.putNull(name);
+            else beforeChanges.set(name, oldValue.deepCopy());
+            if (newValue == null) afterChanges.putNull(name);
+            else afterChanges.set(name, newValue.deepCopy());
+            changedPaths.add(name);
+        });
         current.setVariableSpace(merged);
         step.setVariableSpace(merged.deepCopy());
         if (current.getId() != null) stepMapper.updateById(current);
+        if (!changedPaths.isEmpty()) {
+            ObjectNode payload = JsonNodeSupport.objectNode();
+            payload.set("before", beforeChanges);
+            payload.set("after", afterChanges);
+            payload.set("changedPaths", changedPaths);
+            appendWorkflowEvent(current, "VARIABLES_CHANGED", payload);
+        }
         publishNode(current);
     }
 
@@ -303,12 +552,13 @@ public class WorkflowRuntimeService {
 
     @Transactional(rollbackFor = Exception.class)
     public void beginTerminationStep(TaskStep step) {
-        TaskStep current = stepMapper.selectById(step.getId());
-        TaskStep target = current == null ? step : current;
+        TaskStep target = loadStepForUpdate(step);
         if ("TERMINATING".equals(target.getNodeStatus()) || TERMINAL_NODE_STATES.contains(target.getNodeStatus())) return;
         requireLifecycleTransition(target, "TERMINATING");
+        String fromState = target.getNodeStatus();
         target.setNodeStatus("TERMINATING");
         stepMapper.updateById(target);
+        enqueueLifecycleEvent(target, "NODE_LIFECYCLE_CHANGED", fromState, "TERMINATING");
         if (target != step) step.setNodeStatus(target.getNodeStatus());
         publishNode(target);
     }
@@ -388,11 +638,18 @@ public class WorkflowRuntimeService {
         return current.getNodeIdRef();
     }
 
+    private TaskStep loadStepForUpdate(TaskStep fallback) {
+        if (fallback == null || fallback.getId() == null) return fallback;
+        TaskStep current = stepMapper.selectByIdForUpdate(fallback.getId());
+        if (current == null) current = stepMapper.selectById(fallback.getId());
+        return current == null ? fallback : current;
+    }
+
     private boolean finishStep(TaskStep step, String status, JsonNode output) {
-        TaskStep persisted = stepMapper.selectById(step.getId());
-        TaskStep target = persisted == null ? step : persisted;
+        TaskStep target = loadStepForUpdate(step);
         if (TERMINAL_NODE_STATES.contains(target.getNodeStatus())) return false;
         requireLifecycleTransition(target, status);
+        String fromState = target.getNodeStatus();
         target.setNodeStatus(status);
         target.setEndTime(OffsetDateTime.now());
         target.setInterfaceOutSnapshot(output == null ? JsonNodeSupport.objectNode() : output);
@@ -400,6 +657,7 @@ public class WorkflowRuntimeService {
             target.setDurationMs(target.getEndTime().toInstant().toEpochMilli() - target.getStartTime().toInstant().toEpochMilli());
         }
         stepMapper.updateById(target);
+        enqueueLifecycleEvent(target, "NODE_LIFECYCLE_CHANGED", fromState, status);
         if (target != step) copyTerminalState(target, step);
         publishNode(target);
         return true;
@@ -426,9 +684,20 @@ public class WorkflowRuntimeService {
     }
     private void copyLifecycleState(TaskStep source, TaskStep target) {
         target.setNodeStatus(source.getNodeStatus());
+        target.setVariableSpace(source.getVariableSpace() == null ? null : source.getVariableSpace().deepCopy());
         target.setStartTime(source.getStartTime());
         target.setEndTime(source.getEndTime());
         target.setDurationMs(source.getDurationMs());
+    }
+
+    private void beginExecution(TaskStep step, OffsetDateTime now) {
+        ObjectNode variables = step.getVariableSpace() != null && step.getVariableSpace().isObject()
+                ? (ObjectNode) step.getVariableSpace().deepCopy() : JsonNodeSupport.objectNode();
+        variables.put("_executionNo", variables.path("_executionNo").asLong(0L) + 1L);
+        step.setVariableSpace(variables);
+        step.setStartTime(now);
+        step.setEndTime(null);
+        step.setDurationMs(null);
     }
     private void copyTerminalState(TaskStep source, TaskStep target) {
         target.setNodeStatus(source.getNodeStatus());

@@ -401,6 +401,8 @@ export function buildWorkflowAutoLayout(nodes = [], interfaceConnections = [], p
   const addExecution = connection => {
     if (connection?.connectionType && connection.connectionType !== 'NODE_TO_NODE') return
     if (connection?.target?.deviceModelId && !connection?.target?.nodeName) return
+    // Feedback edges remain visible on the canvas, but must not influence the DAG layout.
+    if (connection?.loop?.id) return
     const source = connection?.source?.nodeName
     const target = connection?.target?.nodeName
     if (!nodesByName.has(source) || !nodesByName.has(target) || source === target) return

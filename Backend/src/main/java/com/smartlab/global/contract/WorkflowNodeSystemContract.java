@@ -51,7 +51,7 @@ public final class WorkflowNodeSystemContract {
     }
 
     private static ObjectNode startTemplate() {
-        ObjectNode template = baseTemplate();
+        ObjectNode template = baseTemplate(false);
         ArrayNode triggers = JsonNodeSupport.arrayNode();
         addFunctionTerminationTriggers(triggers, "start");
         triggers.add(trigger("start.begin", "nodeLifecycleState", "=", "PENDING",
@@ -66,7 +66,7 @@ public final class WorkflowNodeSystemContract {
     }
 
     private static ObjectNode endTemplate() {
-        ObjectNode template = baseTemplate();
+        ObjectNode template = baseTemplate(false);
         ArrayNode triggers = JsonNodeSupport.arrayNode();
         addFunctionTerminationTriggers(triggers, "end");
         triggers.add(trigger("end.activate", "signalName", "=", WorkflowNodeSignal.ACTIVE.name(),
@@ -80,7 +80,7 @@ public final class WorkflowNodeSystemContract {
     }
 
     private static ObjectNode branchTemplate() {
-        ObjectNode template = baseTemplate();
+        ObjectNode template = baseTemplate(true);
         ArrayNode triggers = JsonNodeSupport.arrayNode();
         addFunctionTerminationTriggers(triggers, "branch");
         activationTriggers("branch").forEach(triggers::add);
@@ -91,13 +91,17 @@ public final class WorkflowNodeSystemContract {
     }
 
     private static ObjectNode aggregateTemplate() {
-        ObjectNode template = baseTemplate();
+        ObjectNode template = baseTemplate(true);
         template.withArray("internalVariables").add(system("aggregate.count", JsonNodeSupport.objectNode()
                 .put("name", "aggregateCount")
                 .put("dataType", "INTEGER")
                 .put("initialValue", 0)));
         ArrayNode inputTriggers = JsonNodeSupport.arrayNode();
         addFunctionTerminationTriggers(inputTriggers, "aggregate");
+        inputTriggers.add(andTriggerActions("aggregate.reactivate", List.of(
+                        updateInternalVariableAction("aggregateCount", "0"), updateLifecycleAction("RUNNING")),
+                predicate("signalName", "=", WorkflowNodeSignal.ACTIVE.name()),
+                predicate("nodeLifecycleState", "=", "SUCCEEDED")));
         inputTriggers.add(trigger("aggregate.countInput", "signalName", "=", WorkflowNodeSignal.ACTIVE.name(),
                 updateInternalVariableAction("aggregateCount", "aggregateCount + 1")));
         inputTriggers.add(andTrigger("aggregate.activate", updateLifecycleAction("RUNNING"),
@@ -112,7 +116,7 @@ public final class WorkflowNodeSystemContract {
     }
 
     private static ObjectNode deviceTemplate() {
-        ObjectNode template = baseTemplate();
+        ObjectNode template = baseTemplate(true);
         ArrayNode workflowTriggers = JsonNodeSupport.arrayNode();
         workflowTriggers.add(andTrigger("device.pendingTerminate", updateLifecycleAction("TERMINATED"),
                 predicate("taskLifecycleState", "=", "TERMINATING"),
@@ -164,7 +168,7 @@ public final class WorkflowNodeSystemContract {
     }
 
     private static ObjectNode subflowTemplate() {
-        ObjectNode template = baseTemplate();
+        ObjectNode template = baseTemplate(true);
         ArrayNode inputTriggers = JsonNodeSupport.arrayNode();
         addFunctionTerminationTriggers(inputTriggers, "subflow");
         inputTriggers.add(trigger("subflow.activate", "signalName", "=", WorkflowNodeSignal.ACTIVE.name(),
@@ -183,16 +187,16 @@ public final class WorkflowNodeSystemContract {
         return template;
     }
 
-    private static ObjectNode baseTemplate() {
+    private static ObjectNode baseTemplate(boolean reentrant) {
         ObjectNode template = JsonNodeSupport.objectNode();
-        template.set("lifecycle", lifecycle());
+        template.set("lifecycle", lifecycle(reentrant));
         template.putArray("internalVariables");
         template.putArray("interfaces");
         template.putArray("actions");
         return template;
     }
 
-    private static ObjectNode lifecycle() {
+    private static ObjectNode lifecycle(boolean reentrant) {
         ObjectNode lifecycle = JsonNodeSupport.objectNode();
         lifecycle.put("initialStateName", NodeLifecycleState.PENDING.name());
         ArrayNode states = lifecycle.putArray("states");
@@ -203,6 +207,7 @@ public final class WorkflowNodeSystemContract {
         transition(transitions, NodeLifecycleState.RUNNING, NodeLifecycleState.SUCCEEDED);
         transition(transitions, NodeLifecycleState.RUNNING, NodeLifecycleState.FAILED);
         transition(transitions, NodeLifecycleState.RUNNING, NodeLifecycleState.TERMINATING);
+        if (reentrant) transition(transitions, NodeLifecycleState.SUCCEEDED, NodeLifecycleState.RUNNING);
         transition(transitions, NodeLifecycleState.TERMINATING, NodeLifecycleState.TERMINATED);
         transition(transitions, NodeLifecycleState.TERMINATING, NodeLifecycleState.FAILED);
         return system("lifecycle", lifecycle);
@@ -267,6 +272,17 @@ public final class WorkflowNodeSystemContract {
     private static ObjectNode andTrigger(String systemKey, ObjectNode action, ObjectNode... predicates) {
         ObjectNode definition = JsonNodeSupport.objectNode();
         assignActions(definition, action);
+        ObjectNode condition = definition.putObject("condition");
+        condition.put("logic", "AND");
+        ArrayNode conditions = condition.putArray("conditions");
+        for (ObjectNode predicate : predicates) conditions.add(predicate);
+        return system(systemKey, definition);
+    }
+
+    private static ObjectNode andTriggerActions(String systemKey, List<ObjectNode> actions, ObjectNode... predicates) {
+        ObjectNode definition = JsonNodeSupport.objectNode();
+        if (actions == null || actions.isEmpty()) throw new IllegalArgumentException("触发器至少需要一个动作");
+        assignActions(definition, actions.toArray(ObjectNode[]::new));
         ObjectNode condition = definition.putObject("condition");
         condition.put("logic", "AND");
         ArrayNode conditions = condition.putArray("conditions");

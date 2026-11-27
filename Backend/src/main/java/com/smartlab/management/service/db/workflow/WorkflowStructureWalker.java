@@ -103,8 +103,7 @@ public class WorkflowStructureWalker {
         session.requireTime();
         String pathKey = flowModelId + ":" + nodeIdRef;
         if (!onPath.add(pathKey)) {
-            session.fail(issue("SIM_CYCLE", String.valueOf(nodeIdRef),
-                    compiled.nodeName(nodeIdRef) + ": 结构遍历遇到环", "去掉 NODE_TO_NODE 环路后重试"));
+            return;
         }
         JsonNode node = compiled.nodes().get(nodeIdRef);
         if (node == null) {
@@ -117,7 +116,11 @@ public class WorkflowStructureWalker {
         try {
             String nodeType = node.path("nodeType").asText("");
             if (WorkflowNodeType.DEV_NODE.name().equals(nodeType)) {
-                probeDevice(flowModelId, nodeIdRef, node, compiled, session);
+                // STRUCTURE traversal may reach a shared join through several routes.
+                // Probe the authored device call site once; route enumeration remains separate.
+                if (session.probedDeviceCalls.add(pathKey)) {
+                    probeDevice(flowModelId, nodeIdRef, node, compiled, session);
+                }
             } else if (WorkflowNodeType.SUBFLOW_NODE.name().equals(nodeType)) {
                 long subFlowId = node.path("subFlowModelId").asLong(0);
                 if (subFlowId <= 0) {
@@ -140,32 +143,13 @@ public class WorkflowStructureWalker {
             if (WorkflowNodeFunctionType.END.name().equals(node.path("functionType").asText())) {
                 return;
             }
-            if (WorkflowNodeFunctionType.AGGREGATE.name().equals(node.path("functionType").asText())
-                    && !allIncomingArrived(flowModelId, compiled, nodeIdRef, session)) {
-                return;
-            }
             for (WorkflowDefinitionCompiler.Connection outgoing : compiled.outgoing(nodeIdRef)) {
                 session.requireTime();
-                session.arrived.add(edgeKey(flowModelId, outgoing));
                 visitNode(flowModelId, outgoing.targetNodeIdRef(), compiled, session, onPath, subflowStack);
             }
         } finally {
             onPath.remove(pathKey);
         }
-    }
-
-    private boolean allIncomingArrived(long flowModelId, WorkflowDefinitionCompiler.CompiledWorkflow compiled,
-                                         long nodeIdRef, Session session) {
-        List<WorkflowDefinitionCompiler.Connection> incoming = compiled.incoming(nodeIdRef);
-        if (incoming.isEmpty()) {
-            return true;
-        }
-        for (WorkflowDefinitionCompiler.Connection incomingEdge : incoming) {
-            if (!session.arrived.contains(edgeKey(flowModelId, incomingEdge))) {
-                return false;
-            }
-        }
-        return true;
     }
 
     private void probeDevice(long flowModelId, long nodeIdRef, JsonNode node,
@@ -229,6 +213,7 @@ public class WorkflowStructureWalker {
             }
             String probeResult = adapterSimulator.takeProbeResult(instanceId, messageId);
             if ("COMPLETED".equals(probeResult)) {
+                awaitCommandIdle(nodeIdRef, label, instanceId, probeDeadline, session);
                 session.completedProbes++;
                 return;
             }
@@ -244,6 +229,7 @@ public class WorkflowStructureWalker {
                         "检查 Adapter 解析配置中的完成事件与状态机转移"));
             }
             if ("COMPLETED".equals(cmd)) {
+                awaitCommandIdle(nodeIdRef, label, instanceId, probeDeadline, session);
                 session.completedProbes++;
                 return;
             }
@@ -262,6 +248,26 @@ public class WorkflowStructureWalker {
                 }
             } else {
                 idleSince = null;
+            }
+            sleepPoll();
+        }
+    }
+
+    private void awaitCommandIdle(long nodeIdRef, String label, Long instanceId, Instant probeDeadline,
+                                  Session session) {
+        while (true) {
+            session.requireTime();
+            if (!Instant.now().isBefore(probeDeadline)) {
+                session.fail(issue("SIM_DEVICE_TIMEOUT", String.valueOf(nodeIdRef),
+                        label + ": 已收到完成结果，但 CMD 未回到 IDLE",
+                        "检查设备状态机的 COMPLETED→IDLE 复位转移"));
+            }
+            String cmd = currentCmdState(instanceId);
+            if ("IDLE".equals(cmd)) return;
+            if ("FAILED".equals(cmd) || "ABORTED".equals(cmd)) {
+                session.fail(issue("SIM_DEVICE_FAILED", String.valueOf(nodeIdRef),
+                        label + ": 完成后 CMD 进入 " + cmd,
+                        "检查设备状态机的命令终态复位转移"));
             }
             sleepPoll();
         }
@@ -304,11 +310,6 @@ public class WorkflowStructureWalker {
             throw new WalkStopped(issue("SIM_WALL_TIMEOUT", "", "流程模拟被中断",
                     "重新发起流程模拟"));
         }
-    }
-
-    private static String edgeKey(long flowModelId, WorkflowDefinitionCompiler.Connection connection) {
-        return flowModelId + ":" + connection.sourceNodeIdRef() + ":" + connection.sourceInterface()
-                + "->" + connection.targetNodeIdRef() + ":" + connection.targetInterface();
     }
 
     private List<List<String>> enumerateRoutes(long flowModelId, Session session) {
@@ -368,8 +369,8 @@ public class WorkflowStructureWalker {
         private final JsonNode rootConnections;
         private final List<String> pathTaken = new ArrayList<>();
         private final Set<String> pathSeen = new LinkedHashSet<>();
+        private final Set<String> probedDeviceCalls = new LinkedHashSet<>();
         private final List<WorkflowIssue> issues = new ArrayList<>();
-        private final Set<String> arrived = new HashSet<>();
         private final List<String> subflowNames = new ArrayList<>();
         private String currentNode = "起点";
         private int completedProbes;

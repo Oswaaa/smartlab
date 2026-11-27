@@ -188,6 +188,26 @@ class TaskServiceTest {
     }
 
     @Test
+    void terminationFinishesAsAbortedWhenASettledStepFailed() {
+        TaskMapper taskMapper = mock(TaskMapper.class);
+        TaskStepMapper stepMapper = mock(TaskStepMapper.class);
+        Task task = new Task();
+        task.setId(7L);
+        task.setTaskStatus("TERMINATING");
+        when(taskMapper.selectById(7L)).thenReturn(task);
+        when(stepMapper.selectCount(any())).thenReturn(0L, 1L);
+        TaskService service = new TaskService(taskMapper, stepMapper, mock(ExecutionLogService.class),
+                mock(WorkflowService.class), mock(WorkflowTaskResourceService.class),
+                mock(WorkflowExecutionReadinessService.class), mock(TaskConstraintService.class),
+                mock(ApplicationEventPublisher.class));
+
+        Task result = service.completeTerminationIfSettled(7L);
+
+        assertEquals("ABORTED", result.getTaskStatus());
+        verify(taskMapper).updateById(task);
+    }
+
+    @Test
     void createDoesNotInsertWhenPreflightConstraintIsBlocking() {
         TaskMapper mapper = mock(TaskMapper.class);
         WorkflowTaskResourceService resources = mock(WorkflowTaskResourceService.class);

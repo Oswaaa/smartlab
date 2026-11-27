@@ -10,6 +10,7 @@ import com.smartlab.global.contract.WorkflowNodeActionType;
 import com.smartlab.global.contract.WorkflowNodeFunctionType;
 import com.smartlab.global.contract.WorkflowNodeSystemContract;
 import com.smartlab.global.contract.WorkflowNodeType;
+import com.smartlab.global.contract.WorkflowNodeSignal;
 import com.smartlab.global.contract.ProtocolContract;
 import com.smartlab.engine.constraint.ConstraintExpressionEvaluator;
 import com.smartlab.management.dto.workflow.WorkflowModelDocument;
@@ -17,11 +18,11 @@ import com.smartlab.management.dto.workflow.WorkflowIssue;
 import com.smartlab.global.util.JsonNodeSupport;
 import org.springframework.stereotype.Component;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -41,6 +42,7 @@ public class WorkflowDefinitionCompiler {
 
 
     private final WorkflowDefinitionCanonicalizer canonicalizer = new WorkflowDefinitionCanonicalizer();
+    private final WorkflowGraphAnalyzer graphAnalyzer = new WorkflowGraphAnalyzer();
     private final ConstraintExpressionEvaluator expressionEvaluator = new ConstraintExpressionEvaluator();
     private CompiledWorkflow compileStrict(WorkflowModelDocument request) {
         String flowModelName = request == null ? null : request.flowModelName();
@@ -85,7 +87,7 @@ public class WorkflowDefinitionCompiler {
         validatePortConnections(request.getPortConnections(), indexesByName);
         validateTopology(nodes, outgoing, incoming, startRef, endRef);
         validateAggregateThresholds(nodes, incoming);
-        validateAcyclic(nodes.keySet(), outgoing);
+        validateExecutionGraph(nodes, outgoing, request.getInterfaceConnections(), startRef, endRef);
         return new CompiledWorkflow(Map.copyOf(nodes), immutable(outgoing), immutable(incoming), Map.copyOf(refsByName), startRef, endRef);
     }
 
@@ -488,6 +490,7 @@ public class WorkflowDefinitionCompiler {
         Map<String, Long> nodeToDevice = new HashMap<>();
         Map<String, Long> deviceToNode = new HashMap<>();
         Set<String> connectedWorkflowInputs = new HashSet<>();
+        Map<String, LoopPolicyBuilder> loopPolicies = new LinkedHashMap<>();
         int position = 0;
         for (JsonNode connection : connections) {
             String path = "interfaceConnections[" + position + "]";
@@ -507,10 +510,36 @@ public class WorkflowDefinitionCompiler {
                 }
                 long sourceRef = refs.get(sourceNode.nodeName());
                 long targetRef = refs.get(targetNode.nodeName());
-                Connection item = new Connection(sourceRef, sourceInterface.path("name").asText(), targetRef, targetInterface.path("name").asText());
+                JsonNode loop = connection.path("loop");
+                String loopId = null;
+                int maxTraversals = 0;
+                if (!loop.isMissingNode() && !loop.isNull()) {
+                    if (!loop.isObject()) throw new IllegalArgumentException(path + ".loop: 必须是对象");
+                    loopId = requiredText(loop, "id", path + ".loop.id: 不能为空");
+                    JsonNode max = loop.path("maxTraversals");
+                    maxTraversals = max.canConvertToInt() && max.isIntegralNumber() ? max.asInt() : 0;
+                    LoopPolicyBuilder policy = loopPolicies.get(loopId);
+                    if (policy == null) {
+                        policy = new LoopPolicyBuilder(loopId, targetNode.nodeName(), maxTraversals);
+                        loopPolicies.put(loopId, policy);
+                    }
+                    if (!policy.header().equals(targetNode.nodeName())) {
+                        throw new IllegalArgumentException(path + ".loop.id: 同一循环的返回边必须指向同一个入口节点");
+                    }
+                    if (policy.maxTraversals() != maxTraversals) {
+                        throw new IllegalArgumentException(path + ".loop.maxTraversals: 同一循环的上限必须一致");
+                    }
+                    policy.backEdgeIds().add(graphEdgeId(sourceNode.nodeName(), sourceInterface.path("name").asText(),
+                            targetNode.nodeName(), targetInterface.path("name").asText()));
+                } else if (connection.has("loop")) {
+                    throw new IllegalArgumentException(path + ".loop: 不能为null");
+                }
+                Connection item = new Connection(sourceRef, sourceInterface.path("name").asText(), targetRef,
+                        targetInterface.path("name").asText(), loopId, maxTraversals);
                 outgoing.get(sourceRef).add(item);
                 incoming.get(targetRef).add(item);
             } else if ("NODE_TO_DEVICE".equals(type)) {
+                if (connection.has("loop")) throw new IllegalArgumentException(path + ".loop: 仅NODE_TO_NODE可声明循环返回边");
                 NodeIndex sourceNode = referencedNode(source, indexes, path + ".source");
                 if (!WorkflowNodeType.DEV_NODE.name().equals(sourceNode.nodeType())) throw new IllegalArgumentException(path + ".source: NODE_TO_DEVICE只能从DEV_NODE发出");
                 referencedInterface(source, sourceNode, "OUT", "STATE", path + ".source");
@@ -518,6 +547,7 @@ public class WorkflowDefinitionCompiler {
                 requiredText(target, "interfaceName", path + ".target.interfaceName: 不能为空");
                 if (nodeToDevice.putIfAbsent(sourceNode.nodeName(), modelId) != null) throw new IllegalArgumentException(path + ": DEV_NODE只能有一个NODE_TO_DEVICE连接");
             } else if ("DEVICE_TO_NODE".equals(type)) {
+                if (connection.has("loop")) throw new IllegalArgumentException(path + ".loop: 仅NODE_TO_NODE可声明循环返回边");
                 NodeIndex targetNode = referencedNode(target, indexes, path + ".target");
                 if (!WorkflowNodeType.DEV_NODE.name().equals(targetNode.nodeType())) throw new IllegalArgumentException(path + ".target: DEVICE_TO_NODE只能连接到DEV_NODE");
                 referencedInterface(target, targetNode, "IN", "STATE", path + ".target");
@@ -536,6 +566,146 @@ public class WorkflowDefinitionCompiler {
             if (!outbound.equals(inbound)) throw nodeError(index.nodeName(), "interfaceConnections", "设备输入输出连接必须引用同一设备模型");
             JsonNode definition = nodes.get(refs.get(index.nodeName()));
             if (outbound.longValue() != definition.path("deviceModelId").asLong()) throw nodeError(index.nodeName(), "interfaceConnections", "连接deviceModelId必须与节点deviceModelId一致");
+        }
+    }
+
+    private void validateExecutionGraph(Map<Long, JsonNode> nodes,
+                                        Map<Long, List<Connection>> outgoing,
+                                        JsonNode interfaceConnections,
+                                        long startRef, long endRef) {
+        List<String> names = nodes.values().stream().map(node -> node.path("name").asText()).toList();
+        List<WorkflowGraphAnalyzer.Edge> edges = new ArrayList<>();
+        for (List<Connection> items : outgoing.values()) {
+            for (Connection item : items) {
+                String source = nodeName(nodes, item.sourceNodeIdRef());
+                String target = nodeName(nodes, item.targetNodeIdRef());
+                edges.add(new WorkflowGraphAnalyzer.Edge(
+                        graphEdgeId(source, item.sourceInterface(), target, item.targetInterface()),
+                        source, target, item.loopId()));
+            }
+        }
+        List<LoopPolicyBuilder> policies = loopPolicies(interfaceConnections);
+        List<WorkflowGraphAnalyzer.Loop> loops = new ArrayList<>();
+        for (LoopPolicyBuilder policy : policies) {
+            loops.add(new WorkflowGraphAnalyzer.Loop(policy.id(), policy.header(), policy.maxTraversals(),
+                    Set.copyOf(policy.backEdgeIds())));
+        }
+        WorkflowGraphAnalyzer.Analysis analysis = graphAnalyzer.analyze(names, edges, loops,
+                nodeName(nodes, startRef), nodeName(nodes, endRef));
+        analysis.issues().stream().filter(WorkflowIssue::blocking).findFirst().ifPresent(issue -> {
+            throw new IllegalArgumentException(issue.code() + ": " + issue.message() + " (" + issue.elementId() + ")");
+        });
+        validateLoopReentry(nodes, policies, analysis.loopNodes());
+    }
+
+    private void validateLoopReentry(Map<Long, JsonNode> nodes, List<LoopPolicyBuilder> policies,
+                                     Map<String, Set<String>> loopNodes) {
+        Map<String, JsonNode> nodesByName = new LinkedHashMap<>();
+        nodes.values().forEach(node -> nodesByName.put(node.path("name").asText(), node));
+        for (LoopPolicyBuilder policy : policies) {
+            Set<String> body = loopNodes.get(policy.id());
+            if (body == null) continue;
+            for (String name : body) {
+                JsonNode node = nodesByName.get(name);
+                String functionType = node == null ? "" : node.path("functionType").asText("");
+                boolean reentrantType = WorkflowNodeType.DEV_NODE.name().equals(node == null ? "" : node.path("nodeType").asText())
+                        || WorkflowNodeType.SUBFLOW_NODE.name().equals(node == null ? "" : node.path("nodeType").asText())
+                        || Set.of(WorkflowNodeFunctionType.BRANCH.name(), WorkflowNodeFunctionType.AGGREGATE.name())
+                                .contains(functionType);
+                if (!reentrantType || !hasLifecycleTransition(node, "SUCCEEDED", "RUNNING")
+                        || !hasActiveReentryTrigger(node)) {
+                    throw new IllegalArgumentException("LOOP_REENTRY_UNSUPPORTED: 循环节点必须支持ACTIVE事件重入: " + name);
+                }
+            }
+            JsonNode header = nodesByName.get(policy.header());
+            if (WorkflowNodeFunctionType.AGGREGATE.name().equals(header == null ? "" : header.path("functionType").asText())
+                    && !hasAggregateThresholdOne(header)) {
+                throw new IllegalArgumentException("LOOP_AGGREGATE_THRESHOLD: AGGREGATE循环入口必须使用阈值1: " + policy.header());
+            }
+        }
+    }
+
+    private boolean hasLifecycleTransition(JsonNode node, String from, String to) {
+        for (JsonNode transition : iterable(node == null ? null : node.path("lifecycle").path("transitions"))) {
+            if (from.equals(transition.path("fromStateName").asText())
+                    && to.equals(transition.path("toStateName").asText())) return true;
+        }
+        return false;
+    }
+
+    private boolean hasActiveReentryTrigger(JsonNode node) {
+        for (JsonNode interfaceNode : iterable(node.path("interfaces"))) {
+            if (!"IN".equals(interfaceNode.path("direction").asText())
+                    || !"WORKFLOW".equals(interfaceNode.path("interfaceType").asText())
+                    || !contains(interfaceNode.path("allowedSignals"), WorkflowNodeSignal.ACTIVE.name())) continue;
+            for (JsonNode trigger : iterable(interfaceNode.path("bindingTriggers"))) {
+                boolean active = triggerPredicates(trigger.path("condition")).stream().anyMatch(predicate ->
+                        "signalName".equals(predicate.path("object").asText())
+                                && "=".equals(predicate.path("operator").asText())
+                                && WorkflowNodeSignal.ACTIVE.name().equals(predicate.path("threshold").asText()));
+                if (!active) continue;
+                for (JsonNode action : WorkflowTriggerState.actions(trigger)) {
+                    JsonNode payload = action.path("payload");
+                    if ("UPDATE".equals(action.path("actionName").asText())
+                            && "NODE_LIFECYCLE".equals(payload.path("updateType").asText())
+                            && "RUNNING".equals(payload.path("targetName").asText())) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private boolean hasAggregateThresholdOne(JsonNode aggregate) {
+        for (JsonNode interfaceNode : iterable(aggregate.path("interfaces"))) {
+            if (!"OUT".equals(interfaceNode.path("direction").asText())
+                    || !"WORKFLOW".equals(interfaceNode.path("interfaceType").asText())) continue;
+            for (JsonNode trigger : iterable(interfaceNode.path("bindingTriggers"))) {
+                for (JsonNode predicate : triggerPredicates(trigger.path("condition"))) {
+                    String operator = predicate.path("operator").asText();
+                    if ("aggregateCount".equals(predicate.path("object").asText())
+                            && predicate.path("threshold").isIntegralNumber()
+                            && predicate.path("threshold").asInt() == 1
+                            && Set.of(">=", "=", "==").contains(operator)) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private List<LoopPolicyBuilder> loopPolicies(JsonNode connections) {
+        Map<String, LoopPolicyBuilder> policies = new LinkedHashMap<>();
+        for (JsonNode connection : iterable(connections)) {
+            JsonNode loop = connection.path("loop");
+            if (!loop.isObject()) continue;
+            String id = loop.path("id").asText("");
+            String source = connection.path("source").path("nodeName").asText("");
+            String sourceInterface = connection.path("source").path("interfaceName").asText("");
+            String target = connection.path("target").path("nodeName").asText("");
+            String targetInterface = connection.path("target").path("interfaceName").asText("");
+            int max = loop.path("maxTraversals").canConvertToInt()
+                    ? loop.path("maxTraversals").asInt() : 0;
+            LoopPolicyBuilder policy = policies.get(id);
+            if (policy == null) {
+                policy = new LoopPolicyBuilder(id, target, max);
+                policies.put(id, policy);
+            }
+            policy.backEdgeIds().add(graphEdgeId(source, sourceInterface, target, targetInterface));
+        }
+        return List.copyOf(policies.values());
+    }
+
+    private String nodeName(Map<Long, JsonNode> nodes, long ref) {
+        JsonNode node = nodes.get(ref);
+        return node == null ? "#" + ref : node.path("name").asText("#" + ref);
+    }
+
+    private String graphEdgeId(String source, String sourceInterface, String target, String targetInterface) {
+        return source + "." + sourceInterface + "->" + target + "." + targetInterface;
+    }
+
+    private record LoopPolicyBuilder(String id, String header, int maxTraversals, Set<String> backEdgeIds) {
+        private LoopPolicyBuilder(String id, String header, int maxTraversals) {
+            this(id, header, maxTraversals, new LinkedHashSet<>());
         }
     }
 
@@ -622,21 +792,6 @@ public class WorkflowDefinitionCompiler {
         Map<Long, List<Connection>> result = new LinkedHashMap<>();
         refs.forEach(ref -> result.put(ref, new ArrayList<>()));
         return result;
-    }
-
-    private void validateAcyclic(Set<Long> nodes, Map<Long, List<Connection>> outgoing) {
-        Map<Long, Integer> degree = new HashMap<>();
-        nodes.forEach(ref -> degree.put(ref, 0));
-        outgoing.values().forEach(items -> items.forEach(item -> degree.merge(item.targetNodeIdRef(), 1, Integer::sum)));
-        ArrayDeque<Long> queue = new ArrayDeque<>();
-        degree.forEach((ref, value) -> { if (value == 0) queue.add(ref); });
-        int visited = 0;
-        while (!queue.isEmpty()) {
-            long ref = queue.remove();
-            visited++;
-            for (Connection item : outgoing.get(ref)) if (degree.merge(item.targetNodeIdRef(), -1, Integer::sum) == 0) queue.add(item.targetNodeIdRef());
-        }
-        if (visited != nodes.size()) throw new IllegalArgumentException("工作流不支持环形NODE_TO_NODE连接");
     }
 
     private void validateTemplateLifecycle(JsonNode lifecycle, JsonNode expected, String nodeName) {
@@ -968,7 +1123,11 @@ public class WorkflowDefinitionCompiler {
                               Set<String> actions) {
     }
 
-    public record Connection(long sourceNodeIdRef, String sourceInterface, long targetNodeIdRef, String targetInterface) {
+    public record Connection(long sourceNodeIdRef, String sourceInterface, long targetNodeIdRef, String targetInterface,
+                             String loopId, int maxTraversals) {
+        public Connection(long sourceNodeIdRef, String sourceInterface, long targetNodeIdRef, String targetInterface) {
+            this(sourceNodeIdRef, sourceInterface, targetNodeIdRef, targetInterface, null, 0);
+        }
     }
 
     public record CompiledWorkflow(Map<Long, JsonNode> nodes, Map<Long, List<Connection>> outgoingConnections,

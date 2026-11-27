@@ -9,6 +9,7 @@ import {
   workflowModelName,
   workflowNodes,
 } from '../src/utils/workflowAuthoring.js'
+import { analyzeWorkflowGraph } from '../src/utils/workflowGraph.js'
 
 test('issues are indexed by model element instead of raw JSON path', () => {
   const index = indexWorkflowIssues([{ elementType: 'PORT', elementId: 'temperatureOut', blocking: true }])
@@ -45,6 +46,60 @@ test('designer form converts to schema model document without version or system 
   assert.equal(document.status, undefined)
   assert.equal(document.nodesDef, undefined)
 })
+
+test('cycle policy round-trips without changing existing workflow connections', () => {
+  const existing = {
+    connectionType: 'NODE_TO_NODE',
+    source: { nodeName: 'camera', interfaceName: 'workflow-out' },
+    target: { nodeName: 'aggregate', interfaceName: 'workflow-in' },
+  }
+  const feedback = {
+    connectionType: 'NODE_TO_NODE',
+    source: { nodeName: 'check', interfaceName: 'workflow-out' },
+    target: { nodeName: 'aggregate', interfaceName: 'workflow-in-retry' },
+    loop: { id: 'close-retry', maxTraversals: 3 },
+  }
+  const input = {
+    id: 17,
+    name: '闭合重试',
+    nodesDef: [{ name: 'camera' }, { name: 'aggregate' }, { name: 'check' }],
+    interfaceConnections: [existing, feedback],
+  }
+
+  const saved = toWorkflowModelDocument(input)
+  const loaded = toDesignerWorkflow({
+    metadata: saved.metadata,
+    nodes: saved.nodes,
+    interfaceConnections: saved.interfaceConnections,
+  })
+
+  assert.deepEqual(saved.interfaceConnections, [existing, feedback])
+  assert.deepEqual(loaded.interfaceConnections, [existing, feedback])
+})
+
+test('accepts a cycle made only from ordinary execution connections', () => {
+  const result = analyzeWorkflowGraph([
+    { name: 'start', functionType: 'START' },
+    { name: 'branch', functionType: 'BRANCH' },
+    { name: 'prepare', functionType: 'BRANCH' },
+    { name: 'end', functionType: 'END' },
+  ], [
+    connection('start', 'branch'),
+    connection('branch', 'prepare'),
+    connection('prepare', 'branch'),
+    connection('branch', 'end'),
+  ])
+
+  assert.equal(result.valid, true, JSON.stringify(result.issues))
+})
+
+function connection(source, target) {
+  return {
+    connectionType: 'NODE_TO_NODE',
+    source: { nodeName: source, interfaceName: 'workflow-out' },
+    target: { nodeName: target, interfaceName: 'workflow-in' },
+  }
+}
 
 test('detail view and preparation response hydrate the designer form', () => {
   const designer = toDesignerWorkflow({

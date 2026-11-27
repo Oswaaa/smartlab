@@ -17,7 +17,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 一个任务在进程内的调度内存。节点定义和已处理完的步骤留在这里；
- * 之后每一轮只向数据库要还要推进的步骤。
+ * 每轮刷新活动与已结算步骤，确保新到事件能唤醒先前结算的节点。
  */
 final class WorkflowTaskRounds {
     private static final Set<String> TERMINAL = Set.of("SUCCEEDED", "FAILED", "TERMINATED");
@@ -36,7 +36,7 @@ final class WorkflowTaskRounds {
             round.install(task, loaded, workflows, nodes);
             return new ArrayList<>(loaded);
         }
-        List<TaskStep> fresh = runtime.stepsForRound(task.getId(), round.unobservedIds());
+        List<TaskStep> fresh = runtime.stepsForRound(task.getId(), round.refreshIds());
         if (fresh == null) fresh = List.of();
         round.ensureNodes(fresh, nodes);
         return round.compose(fresh);
@@ -91,8 +91,10 @@ final class WorkflowTaskRounds {
             installed = true;
         }
 
-        private Set<Long> unobservedIds() {
-            return Set.copyOf(unobserved);
+        private Set<Long> refreshIds() {
+            Set<Long> ids = new LinkedHashSet<>(settled.keySet());
+            ids.addAll(unobserved);
+            return Set.copyOf(ids);
         }
 
         private void ensureModel(Long modelId, WorkflowService workflows) {

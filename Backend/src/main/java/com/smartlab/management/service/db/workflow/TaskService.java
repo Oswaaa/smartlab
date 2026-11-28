@@ -203,8 +203,11 @@ public class TaskService extends ManagementCrudService<Task> {
         if (hasRunningDeviceStep(taskId)) {
             throw new IllegalStateException("任务存在正在执行的设备能力节点，当前协议没有暂停设备命令，不能将任务标记为PAUSED");
         }
+        String previousStatus = task.getTaskStatus();
         task.setTaskStatus(TaskLifecycleState.PAUSED.name());
         taskMapper.updateById(task);
+        broadcastTaskLifecycleEvent(taskId, previousStatus, TaskLifecycleState.PAUSED.name(),
+                java.util.UUID.randomUUID().toString());
         executionLogService.append("TASK", taskId, null, null, "WARN", "任务已暂停");
         publishLifecycle(task);
         return task;
@@ -216,8 +219,11 @@ public class TaskService extends ManagementCrudService<Task> {
         requireStatus(task, TaskLifecycleState.PAUSED);
         requireReady(inspect(task.getFlowModelId(), task.getTaskVariables(), task.getResourceMap(),
                 task.getTaskConstraints(), task.getExecutionKind()));
+        String previousStatus = task.getTaskStatus();
         task.setTaskStatus(TaskLifecycleState.RUNNING.name());
         taskMapper.updateById(task);
+        broadcastTaskLifecycleEvent(taskId, previousStatus, TaskLifecycleState.RUNNING.name(),
+                java.util.UUID.randomUUID().toString());
         executionLogService.append("TASK", taskId, null, null, "INFO", "任务已恢复");
         publishLifecycle(task);
         return task;
@@ -231,11 +237,26 @@ public class TaskService extends ManagementCrudService<Task> {
                 && !TaskLifecycleState.PAUSED.name().equals(task.getTaskStatus())) {
             throw new IllegalStateException("只有RUNNING或PAUSED任务可以终止，当前状态: " + task.getTaskStatus());
         }
+        String previousStatus = task.getTaskStatus();
         task.setTaskStatus(TaskLifecycleState.TERMINATING.name());
         taskMapper.updateById(task);
+        broadcastTaskLifecycleEvent(taskId, previousStatus, TaskLifecycleState.TERMINATING.name(),
+                WorkflowRuntimeService.taskLifecycleEventId(taskId, TaskLifecycleState.TERMINATING.name()));
         executionLogService.append("TASK", taskId, null, null, "WARN", "任务进入终止流程");
         publishLifecycle(task);
         return task;
+    }
+
+    private void broadcastTaskLifecycleEvent(Long taskId, String beforeState, String afterState, String eventId) {
+        List<TaskStep> activeSteps = taskStepMapper.selectList(Wrappers.<TaskStep>lambdaQuery()
+                .eq(TaskStep::getTaskId, taskId)
+                .in(TaskStep::getNodeStatus, ACTIVE_NODE_STATES)
+                .orderByAsc(TaskStep::getId));
+        if (activeSteps == null || activeSteps.isEmpty()) return;
+        for (TaskStep step : activeSteps) {
+            WorkflowRuntimeService.appendTaskLifecycleEventToStep(
+                    taskStepMapper, step, eventId, beforeState, afterState);
+        }
     }
 
     @Transactional(rollbackFor = Exception.class)

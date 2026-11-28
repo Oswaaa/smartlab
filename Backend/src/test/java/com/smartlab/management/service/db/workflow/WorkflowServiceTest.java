@@ -569,6 +569,88 @@ class WorkflowServiceTest {
         assertEquals("机械臂打开装置", loaded.getNodesDef().get(1).path("subFlowModelDescription").asText());
     }
 
+    @Test
+    void compileDefinitionPreservesNonContiguousNodeRefsAfterPublishingEditedActiveFlow() throws Exception {
+        DraftLifecycleFixture fixture = draftLifecycleFixture();
+        FlowModels activeV1 = seededActive(10L, 1);
+        ArrayNode oldRefs = JsonNodeSupport.arrayNode();
+        oldRefs.addObject().put("nodeIdRef", 1).put("nodeName", "start");
+        oldRefs.addObject().put("nodeIdRef", 2).put("nodeName", "removed");
+        oldRefs.addObject().put("nodeIdRef", 3).put("nodeName", "end");
+        activeV1.setNodes(oldRefs);
+        fixture.models().put(10L, activeV1);
+
+        WorkflowModelDocument edited = startEndWorkflow();
+        edited.flowModelId(10L);
+        ObjectNode added = WorkflowNodeSystemContract.template("FUNC_NODE", "BRANCH");
+        added.put("name", "addedBranch").put("nodeType", "FUNC_NODE").put("functionType", "BRANCH");
+        added.putArray("internalVariables");
+        added.putArray("ports");
+        ObjectNode branchOut = added.withArray("interfaces").addObject();
+        branchOut.put("name", "out1").put("direction", "OUT").put("interfaceType", "WORKFLOW");
+        branchOut.putArray("allowedSignals").add("ACTIVE");
+        ObjectNode outTrigger = branchOut.putArray("bindingTriggers").addObject();
+        outTrigger.putObject("condition").put("object", "nodeLifecycleState").put("operator", "=").put("threshold", "RUNNING");
+        outTrigger.putArray("actions")
+                .add(JsonNodeSupport.objectNode().put("actionName", "UPDATE")
+                        .set("payload", JsonNodeSupport.objectNode().put("updateType", "NODE_LIFECYCLE").put("targetName", "SUCCEEDED")))
+                .add(JsonNodeSupport.objectNode().put("actionName", "EMIT")
+                        .set("payload", JsonNodeSupport.objectNode().put("targetInterfaceName", "out1").put("signalName", "ACTIVE")));
+        ((ArrayNode) edited.getNodes()).insert(1, added);
+        ArrayNode connections = JsonNodeSupport.arrayNode();
+        ObjectNode c1 = connections.addObject();
+        c1.put("connectionType", "NODE_TO_NODE");
+        c1.putObject("source").put("nodeName", "start").put("interfaceName", "Interface_workflow_out");
+        c1.putObject("target").put("nodeName", "addedBranch").put("interfaceName", "Interface_workflow_in");
+        ObjectNode c2 = connections.addObject();
+        c2.put("connectionType", "NODE_TO_NODE");
+        c2.putObject("source").put("nodeName", "addedBranch").put("interfaceName", "out1");
+        c2.putObject("target").put("nodeName", "end").put("interfaceName", "Interface_workflow_in");
+        edited.setInterfaceConnections(connections);
+
+        var published = fixture.service().publish(edited);
+        assertTrue(published.published(), () -> String.valueOf(published.issues()));
+        Long v2Id = published.definition().getId();
+        List<Long> persistedRefs = fixture.savedNodes().stream()
+                .filter(n -> v2Id.equals(n.getFlowModelId()))
+                .map(FlowNode::getNodeIdRef)
+                .toList();
+        assertEquals(3, new java.util.HashSet<>(persistedRefs).size());
+
+        WorkflowDefinitionCompiler.CompiledWorkflow compiled = fixture.service().compileDefinition(v2Id);
+        assertEquals(1L, compiled.refsByNodeName().get("start"));
+        assertEquals(3L, compiled.refsByNodeName().get("end"));
+        assertEquals(4L, compiled.refsByNodeName().get("addedBranch"));
+        assertEquals(new java.util.HashSet<>(persistedRefs), compiled.nodes().keySet());
+    }
+
+    @Test
+    void assignNodeRefsNeverProducesDuplicateRefsWhenRequestedCollidesWithExistingName() throws Exception {
+        DraftLifecycleFixture fixture = draftLifecycleFixture();
+        FlowModels activeV1 = seededActive(20L, 1);
+        ArrayNode oldRefs = JsonNodeSupport.arrayNode();
+        oldRefs.addObject().put("nodeIdRef", 1).put("nodeName", "start");
+        oldRefs.addObject().put("nodeIdRef", 2).put("nodeName", "end");
+        activeV1.setNodes(oldRefs);
+        fixture.models().put(20L, activeV1);
+
+        WorkflowModelDocument edited = startEndWorkflow();
+        edited.flowModelId(20L);
+        // Simulate stale requested nodeIdRef on start colliding with end's old ref 2.
+        ((ObjectNode) edited.getNodes().get(0)).put("nodeIdRef", 2);
+
+        var published = fixture.service().publish(edited);
+        assertTrue(published.published());
+        Long v2Id = published.definition().getId();
+        List<Long> persistedRefs = fixture.savedNodes().stream()
+                .filter(n -> v2Id.equals(n.getFlowModelId()))
+                .map(FlowNode::getNodeIdRef)
+                .toList();
+        assertEquals(2, new java.util.HashSet<>(persistedRefs).size());
+        WorkflowDefinitionCompiler.CompiledWorkflow compiled = fixture.service().compileDefinition(v2Id);
+        assertEquals(new java.util.HashSet<>(persistedRefs), compiled.nodes().keySet());
+    }
+
     private ServiceFixture semanticFixture() throws Exception {
         FlowModelsMapper models = mock(FlowModelsMapper.class);
         FlowNodeMapper nodes = mock(FlowNodeMapper.class);

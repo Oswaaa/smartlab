@@ -47,8 +47,34 @@ test('normalizes only canonical interface snapshot arrays', () => {
   assert.throws(() => normalizeInterfaceSnapshot({ messageId: 'legacy' }, 'IN'), /快照格式/)
 })
 
-test('hides engine trigger state from user variables', () => {
-  assert.deepEqual(visibleVariableEntries({ temp: 20, _triggerStates: { a: true } }), [['temp', 20]])
+test('hides engine internal fields and scopes visible variables to node internalVariables', () => {
+  const space = {
+    temp: 20,
+    globalParam: 'ignored',
+    _triggerStates: { a: true },
+    _executionNo: 1,
+    _workflowEvents: [],
+    _workflowEventAcks: { 'evt-1': true },
+    _workflowEventReceipts: { 'evt-1::in::hash::0': true },
+  }
+  assert.deepEqual(visibleVariableEntries(space), [
+    ['temp', 20],
+    ['globalParam', 'ignored'],
+  ])
+  assert.deepEqual(
+    visibleVariableEntries(space, {
+      internalVariables: [
+        { name: 'temp', dataType: 'DOUBLE' },
+        { name: 'pendingVar', dataType: 'INTEGER' },
+      ],
+    }),
+    [
+      ['temp', 20],
+      ['pendingVar', null],
+    ],
+  )
+  assert.deepEqual(visibleVariableEntries(space, { internalVariables: [] }), [])
+  assert.deepEqual(visibleVariableEntries(null, { internalVariables: [{ name: 'temp' }] }), [])
   assert.deepEqual(triggerStatesOf({ temp: 20, _triggerStates: { 'out::abc::0': true } }), { 'out::abc::0': true })
 })
 

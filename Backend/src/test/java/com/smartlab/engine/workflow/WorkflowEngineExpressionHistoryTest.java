@@ -70,6 +70,11 @@ class WorkflowEngineExpressionHistoryTest {
                 null, 1L, task.getId(), null, "branch", null, "temp");
         Instant now = Instant.now();
         stubFlow(task, heater, branch, heaterStep, branchStep);
+        ObjectNode runningEvent = JsonNodeSupport.objectNode()
+                .put("eventId", "life-branch-running")
+                .put("eventType", "NODE_LIFECYCLE_CHANGED");
+        runningEvent.putObject("payload").put("beforeState", "PENDING").put("afterState", "RUNNING");
+        when(runtime.pendingWorkflowEvents(branchStep)).thenReturn(List.of(runningEvent), List.of());
         when(operations.resolveDeviceInstance(eq(task), eq(heaterStep), eq(heater))).thenReturn(99L);
         when(operations.resolveMappedVariables(task, heaterStep, heater))
                 .thenReturn(JsonNodeSupport.objectNode().put("temp", 32));
@@ -173,6 +178,11 @@ class WorkflowEngineExpressionHistoryTest {
                 null, 1L, task.getId(), null, "branch", null, "temp");
         Instant now = Instant.now();
         stubFlow(task, heater, branch, heaterStep, branchStep);
+        ObjectNode runningEvent = JsonNodeSupport.objectNode()
+                .put("eventId", "life-branch-running")
+                .put("eventType", "NODE_LIFECYCLE_CHANGED");
+        runningEvent.putObject("payload").put("beforeState", "PENDING").put("afterState", "RUNNING");
+        when(runtime.pendingWorkflowEvents(branchStep)).thenReturn(List.of(runningEvent), List.of());
         when(operations.resolveDeviceInstance(eq(task), eq(heaterStep), eq(heater))).thenReturn(99L);
         when(operations.resolveMappedVariables(task, heaterStep, heater))
                 .thenReturn(JsonNodeSupport.objectNode().put("temp", 32));

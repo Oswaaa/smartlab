@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   adoptPreparedWorkflow,
   indexWorkflowIssues,
+  parseImportedWorkflowJson,
   toDesignerWorkflow,
   toWorkflowModelDocument,
   workflowModelDisplayName,
@@ -143,4 +144,31 @@ test('workflow display name includes the version when it is known', () => {
   assert.equal(workflowModelDisplayName({ name: '恒温反应', version: 3 }), '恒温反应 v3')
   assert.equal(workflowModelDisplayName({ name: '恒温反应', version: 0 }), '恒温反应')
   assert.equal(workflowModelDisplayName({ flowModelName: '流程' }), '流程')
+})
+
+test('parseImportedWorkflowJson loads exported model JSON as an unsaved draft', () => {
+  const raw = JSON.stringify({
+    metadata: { flowModelId: 130, flowModelName: '将1#通道气密连接器打开', description: '导出的流程' },
+    nodes: [{ name: 'start1', nodeType: 'FUNC_NODE', functionType: 'START' }],
+    interfaceConnections: [{ connectionType: 'NODE_TO_NODE', source: { nodeName: 'start1', interfaceName: 'out' }, target: { nodeName: 'end1', interfaceName: 'in' } }],
+    portConnections: [],
+  })
+
+  const imported = parseImportedWorkflowJson(raw, '将1#通道气密连接器打开_V1 (6).json')
+  assert.equal(imported.id, null)
+  assert.equal(imported.status, 'DRAFT')
+  assert.equal(imported.version, 1)
+  assert.equal(imported.name, '将1#通道气密连接器打开')
+  assert.equal(imported.description, '导出的流程')
+  assert.equal(imported.nodesDef.length, 1)
+  assert.equal(imported.interfaceConnections.length, 1)
+})
+
+test('parseImportedWorkflowJson falls back to file name and rejects invalid documents', () => {
+  const imported = parseImportedWorkflowJson(JSON.stringify({ nodes: [] }), '加热流程_V2 (1).json')
+  assert.equal(imported.name, '加热流程')
+  assert.deepEqual(imported.nodesDef, [])
+
+  assert.throws(() => parseImportedWorkflowJson('{bad json'), /无法解析/)
+  assert.throws(() => parseImportedWorkflowJson(JSON.stringify({ metadata: {} })), /nodes/)
 })

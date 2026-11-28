@@ -362,10 +362,9 @@ public class InterfaceConnectionForwarder {
                     step.getInterfaceInSnapshot(), node.getInterfaces(), "IN", inbound.targetInterfaceName(),
                     signalName, payload.isObject() ? payload : null);
             boolean snapshotChanged = !input.equals(step.getInterfaceInSnapshot());
-            String deviceEventId = payload.path("messageId").asText("") + ":" + signalName + ":"
-                    + event.signal().path("timestamp").asText("");
+            String deviceEventId = buildDeviceEventId(signalName, payload, event.signal());
             runtime.receiveWorkflowEvent(step, input, inbound.targetInterfaceName(), signalName,
-                    payload.isObject() ? payload : null, deviceEventId.equals(":" + signalName + ":") ? null : deviceEventId);
+                    payload.isObject() ? payload : null, deviceEventId);
             if (snapshotChanged) {
                 runtime.appendStepLog(task, step, "INFO", WorkflowExecutionLogs.received(
                         nodeName(node), node.getNodeIdRef(), inbound.targetInterfaceName(), signalName,
@@ -377,6 +376,23 @@ public class InterfaceConnectionForwarder {
             }
             return true;
         }
+    }
+
+    private String buildDeviceEventId(String signalName, JsonNode payload, JsonNode signal) {
+        String timestamp = payload.path("timestamp").asText(signal == null ? "" : signal.path("timestamp").asText(""));
+        if ("CMD_STATE".equals(signalName)) {
+            String messageId = payload.path("messageId").asText("");
+            String stateName = payload.path("stateName").asText("");
+            if (messageId.isBlank() && stateName.isBlank() && timestamp.isBlank()) return null;
+            return messageId + ":" + signalName + ":" + stateName + ":" + timestamp;
+        }
+        if ("OP_STATE".equals(signalName)) {
+            String regionName = payload.path("regionName").asText("");
+            String state = payload.path("state").isMissingNode() ? "" : payload.path("state").toString();
+            if (regionName.isBlank() && state.isBlank() && timestamp.isBlank()) return null;
+            return regionName + ":" + signalName + ":" + state + ":" + timestamp;
+        }
+        return timestamp.isBlank() ? null : signalName + ":" + timestamp;
     }
 
     private String nodeName(FlowNode node) {

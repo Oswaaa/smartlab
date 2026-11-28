@@ -93,7 +93,7 @@ import { nodeStatusLabel } from '../taskExecutionPresentation.js'
 type Item = Record<string, any>
 const props = defineProps<{ step?: Item | null, node?: Item | null, canEnterSubflow?: boolean }>()
 const emit = defineEmits<{ 'enter-subflow': [] }>()
-const variables = computed(() => visibleVariableEntries(props.step?.variableSpace))
+const variables = computed(() => visibleVariableEntries(props.step?.variableSpace, props.node))
 const triggerStates = computed(() => triggerStatesOf(props.step?.variableSpace))
 const interfaceCount = computed(() => {
   if (!props.step) return 0

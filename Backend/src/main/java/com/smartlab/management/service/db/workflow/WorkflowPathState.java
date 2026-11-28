@@ -43,7 +43,6 @@ final class WorkflowPathState {
             ObjectNode snapshot = nodeState.putObject(String.valueOf(id));
             snapshot.put("lifecycle", node.lifecycle);
             snapshot.set("variables", node.variables.deepCopy());
-            snapshot.set("triggerEdges", node.triggerEdges.deepCopy());
             ObjectNode interfaces = snapshot.putObject("interfaces");
             new TreeMap<>(node.interfaceSignals).forEach((name, value) -> interfaces.set(name, value.deepCopy()));
         });
@@ -56,7 +55,6 @@ final class WorkflowPathState {
     static final class NodeState {
         String lifecycle;
         final ObjectNode variables = JsonNodeSupport.objectNode();
-        final ObjectNode triggerEdges = JsonNodeSupport.objectNode();
         final Map<String, ObjectNode> interfaceSignals = new LinkedHashMap<>();
 
         NodeState(String lifecycle) { this.lifecycle = lifecycle; }
@@ -64,7 +62,6 @@ final class WorkflowPathState {
         NodeState(NodeState source) {
             lifecycle = source.lifecycle;
             variables.setAll(source.variables.deepCopy());
-            triggerEdges.setAll(source.triggerEdges.deepCopy());
             source.interfaceSignals.forEach((name, value) -> interfaceSignals.put(name, value.deepCopy()));
         }
 

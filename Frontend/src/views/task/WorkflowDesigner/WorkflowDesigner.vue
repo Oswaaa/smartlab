@@ -101,6 +101,8 @@
             <button v-if="form.id && !isEditing" type="button" class="btn-aliyun" @click="startEditing">编辑</button>
             <button v-if="canEdit" type="button" class="btn-aliyun" :disabled="!form.nodesDef.length" @click="clearCanvas">清空</button>
             <button type="button" class="btn-aliyun" :disabled="checking || draftSaving || publishSaving || copySaving" @click="runValidation">{{ checking ? '校验中' : (checkCurrent ? '重新校验' : '校验') }}</button>
+            <button type="button" class="btn-aliyun" :disabled="generating || draftSaving || publishSaving || copySaving || checking" @click="triggerImportWorkflow">导入</button>
+            <input ref="importFileInput" type="file" accept=".json,application/json" style="display: none" @change="onImportFileChange" />
             <button type="button" class="btn-aliyun" :disabled="!form.name" @click="exportWorkflow">导出</button>
             <button type="button" class="btn-aliyun" :disabled="!canEdit || draftSaving || copySaving" @click="saveDraft">{{ draftSaving ? '保存中' : '保存草稿' }}</button>
             <button v-if="form.id" type="button" class="btn-aliyun" :disabled="copySaving || draftSaving || publishSaving" @click="saveAsNew">{{ copySaving ? '保存中' : '保存为新流程' }}</button>
@@ -115,7 +117,20 @@
           </div>
         </div>
 
-        <div class="flow-stage" @dragover.prevent @drop="drop">
+        <div
+          class="flow-stage"
+          :class="{ 'is-json-drop-active': jsonDragActive }"
+          @dragenter="onStageDragEnter"
+          @dragover.prevent="onStageDragOver"
+          @dragleave="onStageDragLeave"
+          @drop.prevent="drop"
+        >
+          <div v-if="jsonDragActive" class="json-drop-overlay">
+            <div class="json-drop-card">
+              <strong>松开鼠标导入流程 JSON</strong>
+              <span>将自动解析节点与连线并在画布中排版显示</span>
+            </div>
+          </div>
           <div class="canvas-floating-controls">
             <span class="control-bar-label">功能节点</span>
             <div class="control-btn-group"><button v-for="item in palette" :key="item.type" class="flow-control-tool" :disabled="!canEdit" :draggable="canEdit" @dragstart="drag($event,{kind:'function',type:item.type})" @click="addResource({kind:'function',type:item.type})"><span class="tool-icon" :class="item.type.toLowerCase()">{{ item.glyph }}</span><span class="tool-name">{{ item.label }}</span></button></div>
@@ -135,7 +150,7 @@
             </template>
           </VueFlow>
           <section v-if="!flowNodes.length" class="empty-workbench">
-            <div class="empty-head"><span>01</span><div><strong>建立流程骨架</strong><small>一个可执行流程从开始节点进入，在结束节点退出</small></div></div>
+            <div class="empty-head"><span>01</span><div><strong>建立流程骨架</strong><small>一个可执行流程从开始节点进入，在结束节点退出；也可直接将流程 .json 文件拖入画布导入</small></div></div>
             <div class="quick-start single-action">
               <button :disabled="!canEdit" @click.stop="addResource({kind:'function',type:'START'})"><b>▶</b><span>添加开始节点</span></button>
             </div>
@@ -373,7 +388,7 @@ import WorkflowCanvasEdge from './components/WorkflowCanvasEdge.vue'
 import WorkflowNodeInspector from './components/WorkflowNodeInspector.vue'
 import { invalidateFrontendContractMetadata, loadFrontendContractMetadata } from '../../../services/frontendContractMetadata.js'
 import { workflowApi } from '../../../services/workflowApi.js'
-import { adoptPreparedWorkflow, indexWorkflowIssues, toDesignerWorkflow, toWorkflowModelDocument, workflowModelName } from '../../../utils/workflowAuthoring.js'
+import { adoptPreparedWorkflow, indexWorkflowIssues, parseImportedWorkflowJson, toDesignerWorkflow, toWorkflowModelDocument, workflowModelName } from '../../../utils/workflowAuthoring.js'
 import { analyzeWorkflowGraph } from '../../../utils/workflowGraph.js'
 import { configureWorkflowNodeTemplates, createDeviceNode, createFunctionNode, createSubflowNode, rehydrateWorkflowNodes, removePort, validateNodeDefinition } from '../../../utils/workflowNodeDefinition.js'
 import { canDragWorkflowResource, canPublishWorkflow, clearWorkflowCanvas, workflowCheckFingerprint, workflowLibraryGroups, workflowNodeConnectionIssues, workflowStatusLabel, workflowSuccessorConflict, workflowUnconnectedPortIssues, workflowVersionLabel } from '../../../utils/workflowDesignerRules.js'
@@ -441,6 +456,8 @@ const workflowIssueIndex = ref(indexWorkflowIssues())
 const empty = () => ({ id:null as number | null, name:'', description:'', version:1, status:'DRAFT', nodesDef:[] as NodeDefinition[], interfaceConnections:[] as any[], portConnections:[] as any[] })
 const form = reactive<any>(empty())
 const nameInput = ref<HTMLInputElement | null>(null)
+const importFileInput = ref<HTMLInputElement | null>(null)
+const jsonDragActive = ref(false)
 const nameMissing = computed(() => !String(form.name || '').trim())
 const palette = [
   { type:'START', label:'开始', glyph:'▶', description:'流程入口' },
@@ -1061,6 +1078,86 @@ async function create() {
   isEditing.value = true
 }
 
+function triggerImportWorkflow() {
+  if (!importFileInput.value) return
+  importFileInput.value.value = ''
+  importFileInput.value.click()
+}
+
+function onImportFileChange(event: Event) {
+  const input = event.target as HTMLInputElement | null
+  const file = input?.files?.[0]
+  if (file) void importWorkflowFile(file)
+  if (input) input.value = ''
+}
+
+function isFileDrag(event: DragEvent) {
+  const types = event.dataTransfer?.types
+  if (!types) return false
+  return Array.from(types).includes('Files')
+}
+
+function onStageDragEnter(event: DragEvent) {
+  if (!isFileDrag(event)) return
+  event.preventDefault()
+  jsonDragActive.value = true
+}
+
+function onStageDragOver(event: DragEvent) {
+  if (!isFileDrag(event)) return
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
+  jsonDragActive.value = true
+}
+
+function onStageDragLeave(event: DragEvent) {
+  const stage = event.currentTarget as HTMLElement | null
+  const nextTarget = event.relatedTarget as Node | null
+  if (!nextTarget || !stage?.contains(nextTarget)) {
+    jsonDragActive.value = false
+  }
+}
+
+async function importWorkflowFile(file: File) {
+  const isJson = /\.json$/i.test(file.name || '') || file.type === 'application/json'
+  if (!isJson) {
+    ElMessage.warning('请拖入或选择 .json 格式的流程模型文件')
+    return
+  }
+  if (!contractReady.value) {
+    ElMessage.error(contractError.value || '工作流系统模板尚未加载，暂时不能导入流程')
+    return
+  }
+  let importedWorkflow: any
+  try {
+    const rawText = await file.text()
+    importedWorkflow = parseImportedWorkflowJson(rawText, file.name)
+  } catch (error: any) {
+    ElMessage.error(error?.message || '流程 JSON 解析失败')
+    return
+  }
+  if (!await confirmDiscardChanges()) return
+
+  draftLayoutKey.value = newDraftKey()
+  openedWorkflowId.value = null
+  setWorkflowIssues()
+  clearCheck()
+  reset(importedWorkflow, {})
+  isEditing.value = true
+  dirty.value = true
+  persistLayout()
+
+  const missingModelIds = Array.from(new Set(
+    form.nodesDef
+      .filter((node: any) => node.nodeType === 'DEV_NODE' && node.deviceModelId != null)
+      .map((node: any) => Number(node.deviceModelId))
+      .filter((id: number) => Number.isFinite(id) && !modelById(id))
+  ))
+  ElMessage.success(`已导入流程“${form.name}”（${form.nodesDef.length} 节点），保存前不会写入数据库`)
+  if (missingModelIds.length) {
+    ElMessage.warning(`当前环境中未找到设备模型 ID：${missingModelIds.join('、')}，请检查设备节点绑定`)
+  }
+}
+
 function exportWorkflow() {
   void downloadWorkflowDocument()
 }
@@ -1120,6 +1217,13 @@ function suggestedPosition() {
 }
 
 function drop(event:DragEvent) {
+  jsonDragActive.value = false
+  const files = Array.from(event.dataTransfer?.files || [])
+  if (files.length) {
+    const jsonFile = files.find(file => /\.json$/i.test(file.name || '') || file.type === 'application/json') || files[0]
+    void importWorkflowFile(jsonFile)
+    return
+  }
   try {
     if (!canEdit.value) return
     const data = JSON.parse(event.dataTransfer?.getData('workflow-resource') || '{}')
@@ -1937,6 +2041,46 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', handleBeforeUnl
   min-height: 0;
   flex: 1;
   background: var(--sl-bg-page);
+}
+
+.flow-stage.is-json-drop-active {
+  outline: 2px dashed var(--sl-primary, #2563eb);
+  outline-offset: -4px;
+}
+
+.json-drop-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(37, 99, 235, 0.08);
+  backdrop-filter: blur(1px);
+  pointer-events: none;
+}
+
+.json-drop-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 20px 32px;
+  border: 1.5px dashed var(--sl-primary, #2563eb);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
+  color: var(--sl-text-primary, #0f172a);
+}
+
+.json-drop-card strong {
+  font-size: 15px;
+  color: var(--sl-primary, #2563eb);
+}
+
+.json-drop-card span {
+  font-size: 12px;
+  color: var(--sl-text-secondary, #64748b);
 }
 
 .canvas-floating-controls {

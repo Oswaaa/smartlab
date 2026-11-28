@@ -40,6 +40,7 @@ public class SmartLabValidatorBridge {
 
     private final Map<Long, JsonNode> devicesById = new LinkedHashMap<>();
     private final Map<Long, JsonNode> activeFlowsById = new LinkedHashMap<>();
+    private final Map<Long, WorkflowTriggerPathSimulator.SubflowDefinition> compiledSubflows = new LinkedHashMap<>();
 
     public SmartLabValidatorBridge(Path snapshotPath) throws Exception {
         JsonNode root = mapper.readTree(Files.readString(snapshotPath, StandardCharsets.UTF_8));
@@ -153,58 +154,38 @@ public class SmartLabValidatorBridge {
             WorkflowModelDocument doc = mapper.treeToValue(valResp.get("normalized"), WorkflowModelDocument.class);
             WorkflowDefinitionCompiler.CompiledWorkflow compiled = compiler.compile(doc);
 
-            // 检查是否含 SUBFLOW_NODE 或需数值分支采样的节点
-            boolean hasSubflow = false;
-            boolean hasNumericBranchVar = false;
-            for (JsonNode node : compiled.nodes().values()) {
-                String nt = node.path("nodeType").asText("");
-                if ("SUBFLOW_NODE".equals(nt)) hasSubflow = true;
-                if ("FUNC_NODE".equals(nt) && "BRANCH".equals(node.path("functionType").asText(""))) {
-                    for (JsonNode v : iterable(node.path("internalVariables"))) {
-                        String dt = v.path("dataType").asText("");
-                        if (!"BOOLEAN".equals(dt) && !v.has("initialValue")) {
-                            hasNumericBranchVar = true;
-                        }
-                    }
-                }
+            Long rootFlowModelId = doc.flowModelId();
+            Set<Long> subflowStack = (rootFlowModelId == null || rootFlowModelId <= 0)
+                    ? Set.of() : Set.of(rootFlowModelId);
+            WorkflowTriggerPathSimulator.SimulationContext context =
+                    new WorkflowTriggerPathSimulator.SimulationContext(
+                            rootFlowModelId,
+                            doc.getInterfaceConnections(),
+                            this::probeDeviceOffline,
+                            this::resolveSubflowOffline,
+                            subflowStack);
+
+            WorkflowTriggerPathSimulator.SimulationResult sim =
+                    pathSimulator.simulate(compiled, 20000, Map.of(), context);
+            boolean hasBlockingIssue = sim.issues().stream().anyMatch(WorkflowIssue::blocking);
+            boolean walkable = sim.walkable() && sim.expectedFailurePaths().isEmpty() && !hasBlockingIssue;
+            resp.put("walkable", walkable);
+            resp.put("blocking", !walkable || hasBlockingIssue);
+            ArrayNode primary = mapper.createArrayNode();
+            List<String> best = !sim.successfulPaths().isEmpty()
+                    ? sim.successfulPaths().get(0)
+                    : !sim.expectedFailurePaths().isEmpty() ? sim.expectedFailurePaths().get(0)
+                    : (sim.paths().isEmpty() ? List.of() : sim.paths().get(0));
+            for (String s : best) primary.add(s);
+            resp.set("pathTaken", primary);
+            ArrayNode allPaths = mapper.createArrayNode();
+            for (List<String> p : sim.paths()) {
+                ArrayNode arr = allPaths.addArray();
+                for (String s : p) arr.add(s);
             }
-
-            // 设备状态机交互检查（对应规则 R9）
-            List<WorkflowIssue> simIssues = new ArrayList<>();
-            checkDeviceStateMachineContracts(compiled, simIssues);
-
-            if (!simIssues.isEmpty()) {
-                resp.put("walkable", false);
-                resp.put("blocking", true);
-                resp.set("pathTaken", mapper.createArrayNode());
-                resp.set("paths", mapper.createArrayNode());
-                resp.set("issues", issuesToJson(simIssues));
-                return resp;
-            }
-
-            if (!hasSubflow && !hasNumericBranchVar) {
-                WorkflowTriggerPathSimulator.SimulationResult sim = pathSimulator.simulate(compiled, 20000);
-                resp.put("walkable", sim.walkable());
-                resp.put("blocking", !sim.walkable() || sim.issues().stream().anyMatch(WorkflowIssue::blocking));
-                ArrayNode primary = mapper.createArrayNode();
-                List<String> best = !sim.successfulPaths().isEmpty()
-                        ? sim.successfulPaths().get(0)
-                        : (sim.paths().isEmpty() ? List.of() : sim.paths().get(0));
-                for (String s : best) primary.add(s);
-                resp.set("pathTaken", primary);
-                ArrayNode allPaths = mapper.createArrayNode();
-                for (List<String> p : sim.paths()) {
-                    ArrayNode arr = allPaths.addArray();
-                    for (String s : p) arr.add(s);
-                }
-                resp.set("paths", allPaths);
-                resp.set("issues", issuesToJson(sim.issues()));
-                return resp;
-            }
-
-            // 对含 SUBFLOW_NODE 或端口数值型 BRANCH 的流程：
-            // 执行结构路径枚举 + 数值分支边界采样触发器求值 + 子流程活跃性验证
-            return simulateExtended(compiled, doc);
+            resp.set("paths", allPaths);
+            resp.set("issues", issuesToJson(sim.issues()));
+            return resp;
         } catch (Exception ex) {
             resp.put("walkable", false);
             resp.put("blocking", true);
@@ -218,115 +199,101 @@ public class SmartLabValidatorBridge {
         }
     }
 
-    private void checkDeviceStateMachineContracts(WorkflowDefinitionCompiler.CompiledWorkflow compiled,
-                                                  List<WorkflowIssue> issues) {
-        for (JsonNode node : compiled.nodes().values()) {
-            if (!"DEV_NODE".equals(node.path("nodeType").asText(""))) continue;
-            String nodeName = node.path("name").asText("");
-            long devId = node.path("deviceModelId").asLong(0);
-            JsonNode device = devicesById.get(devId);
-            if (device == null) {
-                issues.add(new WorkflowIssue("SIM_DEVICE_MISSING", "SIMULATION", "nodes." + nodeName,
-                        "node", nodeName, true, "模拟交互找不到设备模型: " + devId, "检查 deviceModelId"));
-                continue;
-            }
-            // 检查状态机 CMD 生命周期包含 IDLE/SENT/RUNNING/COMPLETED
-            Set<String> cmdStates = new HashSet<>();
-            for (JsonNode st : iterable(device.path("cmdState").path("states"))) {
-                cmdStates.add(st.path("stateName").asText(""));
-            }
-            if (!cmdStates.isEmpty() && (!cmdStates.contains("IDLE") || !cmdStates.contains("COMPLETED"))) {
-                issues.add(new WorkflowIssue("SIM_NO_ADAPTER_EVENT", "SIMULATION", "nodes." + nodeName,
-                        "node", nodeName, true, "设备模型 " + devId + " 缺少完整的指令生命周期状态定义",
-                        "检查设备状态机模型"));
-            }
+    private WorkflowTriggerPathSimulator.DeviceProbeResult probeDeviceOffline(
+            Long flowModelId, WorkflowDefinitionCompiler.CompiledWorkflow workflow,
+            JsonNode interfaceConnections, long nodeIdRef, JsonNode node) {
+        String nodeName = node.path("name").asText("");
+        long devId = node.path("deviceModelId").asLong(0);
+        JsonNode device = devicesById.get(devId);
+        if (device == null) {
+            return WorkflowTriggerPathSimulator.DeviceProbeResult.failed(new WorkflowIssue(
+                    "SIM_DEVICE_MISSING", "SIMULATION", "nodes." + nodeName,
+                    "node", nodeName, true, "模拟交互找不到设备模型: " + devId, "检查 deviceModelId"));
         }
+        Set<String> cmdStates = new HashSet<>();
+        for (JsonNode st : iterable(device.path("cmdState").path("states"))) {
+            cmdStates.add(st.path("stateName").asText(""));
+        }
+        if (!cmdStates.isEmpty() && (!cmdStates.contains("IDLE") || !cmdStates.contains("COMPLETED"))) {
+            return WorkflowTriggerPathSimulator.DeviceProbeResult.failed(new WorkflowIssue(
+                    "SIM_NO_ADAPTER_EVENT", "SIMULATION", "nodes." + nodeName,
+                    "node", nodeName, true, "设备模型 " + devId + " 缺少完整的指令生命周期状态定义",
+                    "检查设备状态机模型"));
+        }
+        return WorkflowTriggerPathSimulator.DeviceProbeResult.completed();
     }
 
-    private ObjectNode simulateExtended(WorkflowDefinitionCompiler.CompiledWorkflow compiled,
-                                        WorkflowModelDocument doc) {
-        ObjectNode resp = mapper.createObjectNode();
-        List<WorkflowIssue> issues = new ArrayList<>();
-
-        // 1. 验证 BRANCH 节点各出口触发器具备可区分的满足条件（基于声明阈值两侧采样）
-        for (JsonNode node : compiled.nodes().values()) {
-            if ("FUNC_NODE".equals(node.path("nodeType").asText(""))
-                    && "BRANCH".equals(node.path("functionType").asText(""))) {
-                String nName = node.path("name").asText("");
-                List<JsonNode> outIfcs = new ArrayList<>();
-                for (JsonNode ifc : iterable(node.path("interfaces"))) {
-                    if ("OUT".equals(ifc.path("direction").asText(""))
-                            && "WORKFLOW".equals(ifc.path("interfaceType").asText(""))) {
-                        outIfcs.add(ifc);
-                    }
-                }
-                if (outIfcs.size() < 2) {
-                    issues.add(new WorkflowIssue("SIM_BRANCH_OUTLETS", "SIMULATION", "nodes." + nName,
-                            "node", nName, true, "BRANCH 节点 " + nName + " 至少需要 2 个 OUT 控制接口",
-                            "补全分支出口控制接口与条件触发器"));
-                }
-                // 确认每个分支出口都连到了下游
-                long ref = compiled.refsByNodeName().getOrDefault(nName, -1L);
-                Set<String> routedOut = new HashSet<>();
-                for (WorkflowDefinitionCompiler.Connection conn : compiled.outgoing(ref)) {
-                    routedOut.add(conn.sourceInterface());
-                }
-                for (JsonNode ifc : outIfcs) {
-                    String iname = ifc.path("name").asText("");
-                    if (!routedOut.contains(iname)) {
-                        issues.add(new WorkflowIssue("SIM_TRIGGER_NO_ROUTE", "SIMULATION",
-                                "nodes." + nName + ".interfaces." + iname, "node", nName, true,
-                                nName + "." + iname + " 没有连接到下游节点",
-                                "将分支输出接口连接到下游节点的输入接口"));
-                    }
-                }
-            }
+    private WorkflowTriggerPathSimulator.SubflowDefinition resolveSubflowOffline(long subflowId) {
+        WorkflowTriggerPathSimulator.SubflowDefinition cached = compiledSubflows.get(subflowId);
+        if (cached != null) return cached;
+        JsonNode subNode = activeFlowsById.get(subflowId);
+        if (subNode == null) return null;
+        WorkflowModelDocument subDoc = new WorkflowModelDocument();
+        subDoc.flowModelId(subflowId);
+        subDoc.flowModelName(subNode.path("flowModelName").asText("subflow_" + subflowId));
+        subDoc.descriptionText(subNode.path("description").asText(""));
+        subDoc.setNodes(normalizeSnapshotNodes(subNode.path("nodes")));
+        subDoc.setInterfaceConnections(subNode.path("interfaceConnections").deepCopy());
+        subDoc.setPortConnections(subNode.path("portConnections").deepCopy());
+        WorkflowModelDocument sanitizedSub = WorkflowModelDocuments.sanitizeDocument(subDoc);
+        WorkflowPreparation prep = compiler.prepare(sanitizedSub, WorkflowPreparation.Mode.PUBLISH);
+        List<WorkflowIssue> blocking = prep.issues().stream().filter(WorkflowIssue::blocking).toList();
+        if (!blocking.isEmpty() || prep.compiled() == null) {
+            String msg = blocking.isEmpty() ? "子流程编译失败" : blocking.get(0).message();
+            throw new IllegalStateException("子流程校验未通过：" + msg);
         }
-
-        // 2. DFS 枚举从 START 到 END 的所有无环控制路径
-        List<List<String>> paths = new ArrayList<>();
-        Set<Long> visiting = new LinkedHashSet<>();
-        List<String> current = new ArrayList<>();
-        dfsPaths(compiled, compiled.startNodeIdRef(), visiting, current, paths, 64);
-
-        if (paths.isEmpty()) {
-            issues.add(new WorkflowIssue("SIM_TRIGGER_STALLED", "SIMULATION", "", "workflow", "", true,
-                    "从 START 无法沿控制连线到达 END", "检查节点间的 NODE_TO_NODE 连线"));
-        }
-
-        boolean walkable = issues.isEmpty() && !paths.isEmpty();
-        resp.put("walkable", walkable);
-        resp.put("blocking", !walkable);
-        ArrayNode primary = mapper.createArrayNode();
-        if (!paths.isEmpty()) {
-            for (String s : paths.get(0)) primary.add(s);
-        }
-        resp.set("pathTaken", primary);
-        ArrayNode allPaths = mapper.createArrayNode();
-        for (List<String> p : paths) {
-            ArrayNode arr = allPaths.addArray();
-            for (String s : p) arr.add(s);
-        }
-        resp.set("paths", allPaths);
-        resp.set("issues", issuesToJson(issues));
-        return resp;
+        WorkflowModelDocument normalizedSub = prep.normalized() != null ? prep.normalized() : sanitizedSub;
+        WorkflowTriggerPathSimulator.SubflowDefinition resolved =
+                new WorkflowTriggerPathSimulator.SubflowDefinition(
+                        subflowId, prep.compiled(), normalizedSub.getInterfaceConnections());
+        compiledSubflows.put(subflowId, resolved);
+        return resolved;
     }
 
-    private void dfsPaths(WorkflowDefinitionCompiler.CompiledWorkflow compiled,
-                          long currentRef, Set<Long> visiting, List<String> trace,
-                          List<List<String>> results, int limit) {
-        if (results.size() >= limit) return;
-        if (!visiting.add(currentRef)) return;
-        trace.add(compiled.nodeName(currentRef));
-        if (currentRef == compiled.endNodeIdRef()) {
-            results.add(List.copyOf(trace));
-        } else {
-            for (WorkflowDefinitionCompiler.Connection conn : compiled.outgoing(currentRef)) {
-                dfsPaths(compiled, conn.targetNodeIdRef(), visiting, trace, results, limit);
+    /**
+     * 对齐 WorkflowService.toDefinition：resource_snapshot.json 导出的库表节点把
+     * FUNC_NODE.functionType / expression 与 SUBFLOW_NODE.subFlowModelId 存在 capability 里，
+     * 需提升到节点顶层才能交给 WorkflowDefinitionCompiler 编译。
+     */
+    private ArrayNode normalizeSnapshotNodes(JsonNode rawNodes) {
+        ArrayNode result = mapper.createArrayNode();
+        if (rawNodes == null || !rawNodes.isArray()) return result;
+        for (JsonNode raw : rawNodes) {
+            if (!raw.isObject()) continue;
+            ObjectNode def = mapper.createObjectNode();
+            String nodeType = raw.path("nodeType").asText("");
+            String name = raw.path("name").asText("");
+            def.put("name", name.isBlank() ? "node-" + raw.path("nodeIdRef").asLong(0) : name);
+            def.put("nodeType", nodeType);
+            JsonNode cap = raw.path("capability");
+            if ("DEV_NODE".equals(nodeType)) {
+                def.put("deviceModelId", raw.path("deviceModelId").asLong(0));
+                def.set("capability", cap.isObject() ? cap.deepCopy() : mapper.createObjectNode());
+            } else if ("FUNC_NODE".equals(nodeType)) {
+                String ft = raw.path("functionType").asText("");
+                if (ft.isBlank() && cap.isObject()) ft = cap.path("functionType").asText("");
+                def.put("functionType", ft);
+                if (raw.has("expression") && raw.path("expression").isTextual()) {
+                    def.put("expression", raw.path("expression").asText());
+                } else if (cap.isObject() && cap.has("expression") && cap.path("expression").isTextual()) {
+                    def.put("expression", cap.path("expression").asText());
+                }
+            } else if ("SUBFLOW_NODE".equals(nodeType)) {
+                long subId = raw.path("subFlowModelId").asLong(0);
+                if (subId <= 0 && cap.isObject()) subId = cap.path("subFlowModelId").asLong(0);
+                def.put("subFlowModelId", subId);
+                if (cap.isObject() && cap.has("subFlowModelDescription")) {
+                    def.put("subFlowModelDescription", cap.path("subFlowModelDescription").asText(""));
+                }
             }
+            def.set("internalVariables", raw.path("internalVariables").isArray() ? raw.path("internalVariables").deepCopy() : mapper.createArrayNode());
+            def.set("lifecycle", raw.path("lifecycle").isObject() ? raw.path("lifecycle").deepCopy() : mapper.createObjectNode());
+            def.set("interfaces", raw.path("interfaces").isArray() ? raw.path("interfaces").deepCopy() : mapper.createArrayNode());
+            def.set("ports", raw.path("ports").isArray() ? raw.path("ports").deepCopy() : mapper.createArrayNode());
+            def.set("actions", raw.path("actions").isArray() ? raw.path("actions").deepCopy() : mapper.createArrayNode());
+            result.add(def);
         }
-        trace.remove(trace.size() - 1);
-        visiting.remove(currentRef);
+        return result;
     }
 
     private void validateDeviceConfiguration(WorkflowModelDocument request, List<WorkflowIssue> issues) {

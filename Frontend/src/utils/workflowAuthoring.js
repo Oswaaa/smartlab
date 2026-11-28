@@ -36,6 +36,52 @@ export function toDesignerWorkflow(view = {}) {
   }
 }
 
+export function parseImportedWorkflowJson(rawText, fileName = '') {
+  let parsed
+  try {
+    parsed = typeof rawText === 'string' ? JSON.parse(rawText) : rawText
+  } catch {
+    throw new Error('JSON 文件格式无效，无法解析')
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('流程 JSON 根节点必须是对象')
+  }
+  const source = parsed.nodes || parsed.nodesDef
+    ? parsed
+    : (parsed.definition && typeof parsed.definition === 'object' ? parsed.definition
+      : (parsed.data && typeof parsed.data === 'object' ? parsed.data : parsed))
+  const nodes = source.nodes ?? source.nodesDef
+  if (!Array.isArray(nodes)) {
+    throw new Error('流程 JSON 缺少有效的 nodes 节点数组')
+  }
+  if (source.interfaceConnections != null && !Array.isArray(source.interfaceConnections)) {
+    throw new Error('流程 JSON 的 interfaceConnections 必须是数组')
+  }
+  if (source.portConnections != null && !Array.isArray(source.portConnections)) {
+    throw new Error('流程 JSON 的 portConnections 必须是数组')
+  }
+  const designer = toDesignerWorkflow({
+    ...source,
+    nodes,
+    interfaceConnections: source.interfaceConnections || [],
+    portConnections: source.portConnections || [],
+  })
+  const fallbackName = String(fileName || '')
+    .replace(/\.json$/i, '')
+    .replace(/_V\d+(?:\s*\(\d+\))?$/i, '')
+    .trim()
+  return {
+    ...designer,
+    id: null,
+    name: String(designer.name || '').trim() || fallbackName || '导入流程',
+    version: 1,
+    status: 'DRAFT',
+    predecessorId: null,
+    creatorId: undefined,
+    createTime: undefined,
+  }
+}
+
 export function adoptPreparedWorkflow(prepared = {}) {
   const definition = prepared.definition || {}
   return toDesignerWorkflow({

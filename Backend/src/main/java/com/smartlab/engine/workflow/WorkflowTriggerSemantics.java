@@ -12,27 +12,24 @@ public final class WorkflowTriggerSemantics {
     public enum EventKind {
         SIGNAL,
         LIFECYCLE,
-        VARIABLES,
-        ROUND
+        TASK_LIFECYCLE,
+        VARIABLES
     }
 
-    public boolean eligible(JsonNode condition, EventKind eventKind,
-                            boolean lifecycleEventDrivenStep, boolean variableEventDrivenStep,
-                            Collection<String> changedPaths) {
+    public boolean eligible(JsonNode condition, EventKind eventKind, Collection<String> changedPaths) {
         return switch (eventKind) {
             case SIGNAL -> referencesInterfaceEvent(condition);
             case LIFECYCLE -> referencesNodeLifecycleState(condition)
                     && !referencesInterfaceEvent(condition);
+            case TASK_LIFECYCLE -> referencesTaskLifecycleState(condition)
+                    && !referencesInterfaceEvent(condition);
             case VARIABLES -> referencesChangedVariable(condition)
-                    && variableEventMatches(condition, changedPaths);
-            case ROUND -> !referencesInterfaceEvent(condition)
-                    && !(lifecycleEventDrivenStep && referencesNodeLifecycleState(condition))
-                    && !(variableEventDrivenStep && referencesChangedVariable(condition));
+                    && variableEventMatches(condition, changedPaths)
+                    && !referencesInterfaceEvent(condition);
         };
     }
 
     public List<JsonNode> matchingTriggers(JsonNode interfaceNode, EventKind eventKind,
-                                           boolean lifecycleEventDrivenStep, boolean variableEventDrivenStep,
                                            Collection<String> changedPaths, JsonNode variables,
                                            WorkflowConditionEvaluator conditionEvaluator) {
         JsonNode triggers = interfaceNode == null ? null : interfaceNode.path("bindingTriggers");
@@ -40,8 +37,7 @@ public final class WorkflowTriggerSemantics {
         List<JsonNode> matches = new ArrayList<>();
         for (JsonNode trigger : triggers) {
             JsonNode condition = trigger.path("condition");
-            if (eligible(condition, eventKind, lifecycleEventDrivenStep,
-                    variableEventDrivenStep, changedPaths)
+            if (eligible(condition, eventKind, changedPaths)
                     && conditionEvaluator.evaluate(condition, variables)) {
                 matches.add(trigger);
             }
@@ -62,6 +58,11 @@ public final class WorkflowTriggerSemantics {
     public static boolean referencesNodeLifecycleState(JsonNode condition) {
         return condition != null && condition.findValuesAsText("object").stream()
                 .anyMatch("nodeLifecycleState"::equals);
+    }
+
+    public static boolean referencesTaskLifecycleState(JsonNode condition) {
+        return condition != null && condition.findValuesAsText("object").stream()
+                .anyMatch("taskLifecycleState"::equals);
     }
 
     public static boolean referencesChangedVariable(JsonNode condition) {

@@ -74,8 +74,25 @@ export function hasSnapshotPayload(value) {
   return true
 }
 
-export function visibleVariableEntries(variableSpace) {
-  return Object.entries(variableSpace ?? {}).filter(([name]) => name !== '_triggerStates')
+export function visibleVariableEntries(variableSpace, node = null) {
+  if (!variableSpace || typeof variableSpace !== 'object' || Array.isArray(variableSpace)) return []
+  const declared = Array.isArray(node?.internalVariables)
+    ? node.internalVariables
+    : Array.isArray(node?.inVariables)
+      ? node.inVariables
+      : null
+  if (declared) {
+    const seen = new Set()
+    const entries = []
+    for (const item of declared) {
+      const name = typeof item?.name === 'string' ? item.name.trim() : ''
+      if (!name || name.startsWith('_') || seen.has(name)) continue
+      seen.add(name)
+      entries.push([name, Object.hasOwn(variableSpace, name) ? variableSpace[name] : null])
+    }
+    return entries
+  }
+  return Object.entries(variableSpace).filter(([name]) => !String(name).startsWith('_'))
 }
 
 export function triggerStatesOf(variableSpace) {

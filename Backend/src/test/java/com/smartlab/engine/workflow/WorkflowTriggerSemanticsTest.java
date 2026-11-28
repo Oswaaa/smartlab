@@ -17,12 +17,10 @@ class WorkflowTriggerSemanticsTest {
     void signalTriggersRunOncePerReceivedSignalEvent() {
         JsonNode condition = condition("signalName", "=", "ACTIVE");
 
-        assertThat(semantics.eligible(condition, WorkflowTriggerSemantics.EventKind.SIGNAL,
-                false, false, List.of())).isTrue();
-        assertThat(semantics.eligible(condition, WorkflowTriggerSemantics.EventKind.LIFECYCLE,
-                false, false, List.of())).isFalse();
-        assertThat(semantics.eligible(condition, WorkflowTriggerSemantics.EventKind.ROUND,
-                false, false, List.of())).isFalse();
+        assertThat(semantics.eligible(condition, WorkflowTriggerSemantics.EventKind.SIGNAL, List.of())).isTrue();
+        assertThat(semantics.eligible(condition, WorkflowTriggerSemantics.EventKind.LIFECYCLE, List.of())).isFalse();
+        assertThat(semantics.eligible(condition, WorkflowTriggerSemantics.EventKind.TASK_LIFECYCLE, List.of())).isFalse();
+        assertThat(semantics.eligible(condition, WorkflowTriggerSemantics.EventKind.VARIABLES, List.of("signalName"))).isFalse();
     }
 
     @Test
@@ -33,7 +31,7 @@ class WorkflowTriggerSemanticsTest {
                 .add(trigger("signalName", "ACTIVE", "second"));
 
         List<JsonNode> matches = semantics.matchingTriggers(interfaceNode,
-                WorkflowTriggerSemantics.EventKind.SIGNAL, false, false, List.of(),
+                WorkflowTriggerSemantics.EventKind.SIGNAL, List.of(),
                 JsonNodeSupport.MAPPER.createObjectNode().put("signalName", "ACTIVE"),
                 new WorkflowConditionEvaluator());
 
@@ -42,18 +40,30 @@ class WorkflowTriggerSemanticsTest {
     }
 
     @Test
-    void lifecycleAndVariableTriggersUseRuntimeEventEligibility() {
+    void lifecycleTaskLifecycleAndVariableTriggersUseRuntimeEventEligibility() {
         JsonNode lifecycle = condition("nodeLifecycleState", "=", "SUCCEEDED");
+        JsonNode taskLifecycle = condition("taskLifecycleState", "=", "TERMINATING");
         JsonNode variable = condition("loopCount", "<", 3);
 
-        assertThat(semantics.eligible(lifecycle, WorkflowTriggerSemantics.EventKind.LIFECYCLE,
-                true, false, List.of())).isTrue();
-        assertThat(semantics.eligible(lifecycle, WorkflowTriggerSemantics.EventKind.ROUND,
-                true, false, List.of())).isFalse();
-        assertThat(semantics.eligible(variable, WorkflowTriggerSemantics.EventKind.VARIABLES,
-                false, true, List.of("loopCount"))).isTrue();
-        assertThat(semantics.eligible(variable, WorkflowTriggerSemantics.EventKind.VARIABLES,
-                false, true, List.of("other"))).isFalse();
+        assertThat(semantics.eligible(lifecycle, WorkflowTriggerSemantics.EventKind.LIFECYCLE, List.of())).isTrue();
+        assertThat(semantics.eligible(lifecycle, WorkflowTriggerSemantics.EventKind.TASK_LIFECYCLE, List.of())).isFalse();
+        assertThat(semantics.eligible(taskLifecycle, WorkflowTriggerSemantics.EventKind.TASK_LIFECYCLE, List.of())).isTrue();
+        assertThat(semantics.eligible(taskLifecycle, WorkflowTriggerSemantics.EventKind.LIFECYCLE, List.of())).isFalse();
+        assertThat(semantics.eligible(variable, WorkflowTriggerSemantics.EventKind.VARIABLES, List.of("loopCount"))).isTrue();
+        assertThat(semantics.eligible(variable, WorkflowTriggerSemantics.EventKind.VARIABLES, List.of("other"))).isFalse();
+    }
+
+    @Test
+    void compoundNodeAndTaskLifecycleTerminationTriggerIsEligibleOnBothLifecycleEvents() {
+        JsonNode condition = JsonNodeSupport.MAPPER.createObjectNode()
+                .put("logic", "AND")
+                .set("conditions", JsonNodeSupport.MAPPER.createArrayNode()
+                        .add(condition("taskLifecycleState", "=", "TERMINATING"))
+                        .add(condition("nodeLifecycleState", "=", "RUNNING")));
+
+        assertThat(semantics.eligible(condition, WorkflowTriggerSemantics.EventKind.TASK_LIFECYCLE, List.of())).isTrue();
+        assertThat(semantics.eligible(condition, WorkflowTriggerSemantics.EventKind.LIFECYCLE, List.of())).isTrue();
+        assertThat(semantics.eligible(condition, WorkflowTriggerSemantics.EventKind.SIGNAL, List.of())).isFalse();
     }
 
     @Test
@@ -64,10 +74,8 @@ class WorkflowTriggerSemanticsTest {
                         .add(condition("nodeLifecycleState", "=", "RUNNING"))
                         .add(condition("signalName", "=", "ACTIVE")));
 
-        assertThat(semantics.eligible(condition, WorkflowTriggerSemantics.EventKind.LIFECYCLE,
-                true, false, List.of())).isFalse();
-        assertThat(semantics.eligible(condition, WorkflowTriggerSemantics.EventKind.SIGNAL,
-                true, false, List.of())).isTrue();
+        assertThat(semantics.eligible(condition, WorkflowTriggerSemantics.EventKind.LIFECYCLE, List.of())).isFalse();
+        assertThat(semantics.eligible(condition, WorkflowTriggerSemantics.EventKind.SIGNAL, List.of())).isTrue();
     }
 
     private JsonNode condition(String object, String operator, Object threshold) {

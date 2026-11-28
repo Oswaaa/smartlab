@@ -55,6 +55,14 @@ public class WorkflowDefinitionCompiler {
         Map<String, Long> refsByName = new LinkedHashMap<>();
         Map<String, NodeIndex> indexesByName = new LinkedHashMap<>();
         Map<Long, JsonNode> nodes = new LinkedHashMap<>();
+        Set<Long> reservedRefs = new HashSet<>();
+        for (JsonNode source : request.getNodes()) {
+            if (source.isObject() && source.path("nodeIdRef").canConvertToLong()) {
+                long declared = source.path("nodeIdRef").asLong();
+                if (declared > 0) reservedRefs.add(declared);
+            }
+        }
+        Set<Long> assignedRefs = new HashSet<>();
         long startRef = -1;
         long endRef = -1;
         long nextRef = 1;
@@ -62,19 +70,27 @@ public class WorkflowDefinitionCompiler {
         for (JsonNode source : request.getNodes()) {
             if (!source.isObject()) throw new IllegalArgumentException("nodes[" + nodePosition + "]: 节点必须是对象");
             ObjectNode node = source.deepCopy();
-            node.put("nodeIdRef", nextRef);
+            long declared = source.path("nodeIdRef").canConvertToLong() ? source.path("nodeIdRef").asLong() : 0L;
+            long nodeRef;
+            if (declared > 0 && assignedRefs.add(declared)) {
+                nodeRef = declared;
+            } else {
+                while (reservedRefs.contains(nextRef) || assignedRefs.contains(nextRef)) nextRef++;
+                nodeRef = nextRef++;
+                assignedRefs.add(nodeRef);
+            }
+            node.put("nodeIdRef", nodeRef);
             NodeIndex index = validateAndIndexNode(node, "nodes[" + nodePosition + "]");
-            if (refsByName.put(index.nodeName(), nextRef) != null) {
+            if (refsByName.put(index.nodeName(), nodeRef) != null) {
                 throw nodeError(index.nodeName(), "name", "节点名称重复");
             }
             indexesByName.put(index.nodeName(), index);
             if (WorkflowNodeType.FUNC_NODE.name().equals(index.nodeType())) {
                 String functionType = node.path("functionType").asText();
-                if (WorkflowNodeFunctionType.START.name().equals(functionType)) startRef = unique(startRef, nextRef, "START");
-                if (WorkflowNodeFunctionType.END.name().equals(functionType)) endRef = unique(endRef, nextRef, "END");
+                if (WorkflowNodeFunctionType.START.name().equals(functionType)) startRef = unique(startRef, nodeRef, "START");
+                if (WorkflowNodeFunctionType.END.name().equals(functionType)) endRef = unique(endRef, nodeRef, "END");
             }
-            nodes.put(nextRef, node);
-            nextRef++;
+            nodes.put(nodeRef, node);
             nodePosition++;
         }
         if (startRef < 0 || endRef < 0) {

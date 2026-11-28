@@ -395,6 +395,27 @@ class WorkflowDefinitionCompilerTest {
     }
 
     @Test
+    void preservesNonContiguousPersistedNodeIdRefs() {
+        ObjectNode branch = node(new NodeCase("FUNC_NODE", "BRANCH"));
+        addBranchOutput(branch);
+        WorkflowModelDocument request = requestWith(branch);
+        ((ObjectNode) request.getNodes().get(0)).put("nodeIdRef", 1);
+        ((ObjectNode) request.getNodes().get(1)).put("nodeIdRef", 4);
+        ((ObjectNode) request.getNodes().get(2)).put("nodeIdRef", 6);
+
+        WorkflowDefinitionCompiler.CompiledWorkflow compiled = compiler.compile(request);
+
+        assertEquals(1L, compiled.startNodeIdRef());
+        assertEquals(6L, compiled.endNodeIdRef());
+        assertEquals(4L, compiled.refsByNodeName().get(branch.path("name").asText()));
+        assertTrue(compiled.nodes().containsKey(1L));
+        assertTrue(compiled.nodes().containsKey(4L));
+        assertTrue(compiled.nodes().containsKey(6L));
+        assertEquals(4L, compiled.outgoing(1L).get(0).targetNodeIdRef());
+        assertEquals(6L, compiled.outgoing(4L).get(0).targetNodeIdRef());
+    }
+
+    @Test
     void reportsUndeclaredWorkflowAssignmentTargetPrecisely() {
         ObjectNode branch = node(new NodeCase("FUNC_NODE", "BRANCH"));
         addBranchOutput(branch);

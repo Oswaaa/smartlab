@@ -107,19 +107,63 @@ public class WorkflowRuntimeService {
         return stepMapper.selectById(id);
     }
 
-    public boolean isEventDrivenStep(TaskStep step) {
-        return step != null && step.getVariableSpace() != null
-                && "DURABLE_EVENTS_V1".equals(step.getVariableSpace().path("_eventMode").asText());
+    static String taskLifecycleEventId(Long taskId, String taskStatus) {
+        return "task-lifecycle:" + taskId + ":" + taskStatus;
     }
 
-    public boolean isLifecycleEventDrivenStep(TaskStep step) {
-        return isEventDrivenStep(step) || (step != null && step.getVariableSpace() != null
-                && step.getVariableSpace().path("_lifecycleEventMode").asBoolean(false));
+    @Transactional(rollbackFor = Exception.class)
+    public void ensureTaskLifecycleEvent(TaskStep step, Long taskId, String taskStatus) {
+        if (step == null || step.getId() == null || taskId == null || isBlank(taskStatus)) return;
+        String eventId = taskLifecycleEventId(taskId, taskStatus);
+        if (hasEventOrAck(step.getVariableSpace(), eventId)) return;
+        enqueueTaskLifecycleEvent(step, eventId, null, taskStatus);
     }
 
-    public boolean isVariableEventDrivenStep(TaskStep step) {
-        return isEventDrivenStep(step) || (step != null && step.getVariableSpace() != null
-                && step.getVariableSpace().path("_variableEventMode").asBoolean(false));
+    @Transactional(rollbackFor = Exception.class)
+    public void enqueueTaskLifecycleEvent(TaskStep step, String eventId, String beforeState, String afterState) {
+        if (step == null || step.getId() == null || isBlank(afterState)) return;
+        String effectiveEventId = isBlank(eventId) ? UUID.randomUUID().toString() : eventId;
+        TaskStep updated = appendTaskLifecycleEventToStep(stepMapper, step, effectiveEventId, beforeState, afterState);
+        if (updated != null) publishNode(updated);
+    }
+
+    static TaskStep appendTaskLifecycleEventToStep(TaskStepMapper stepMapper, TaskStep step,
+                                                   String eventId, String beforeState, String afterState) {
+        if (stepMapper == null || step == null || step.getId() == null || afterState == null || afterState.isBlank()) {
+            return null;
+        }
+        TaskStep current = stepMapper.selectByIdForUpdate(step.getId());
+        if (current == null) current = stepMapper.selectById(step.getId());
+        if (current == null) current = step;
+        ObjectNode variables = current.getVariableSpace() != null && current.getVariableSpace().isObject()
+                ? (ObjectNode) current.getVariableSpace().deepCopy() : JsonNodeSupport.objectNode();
+        if (hasEventOrAck(variables, eventId)) return null;
+        ArrayNode events = variables.path("_workflowEvents").isArray()
+                ? (ArrayNode) variables.path("_workflowEvents") : JsonNodeSupport.arrayNode();
+        ObjectNode payload = JsonNodeSupport.objectNode();
+        if (beforeState != null && !beforeState.isBlank()) payload.put("beforeState", beforeState);
+        payload.put("afterState", afterState);
+        events.addObject()
+                .put("eventId", eventId)
+                .put("eventType", "TASK_LIFECYCLE_CHANGED")
+                .set("payload", payload);
+        variables.set("_workflowEvents", events);
+        current.setVariableSpace(variables);
+        step.setVariableSpace(variables.deepCopy());
+        stepMapper.updateById(current);
+        return current;
+    }
+
+    private static boolean hasEventOrAck(JsonNode variables, String eventId) {
+        if (variables == null || !variables.isObject() || eventId == null || eventId.isBlank()) return false;
+        if (variables.path("_workflowEventAcks").path(eventId).asBoolean(false)) return true;
+        JsonNode events = variables.path("_workflowEvents");
+        if (events.isArray()) {
+            for (JsonNode item : events) {
+                if (eventId.equals(item.path("eventId").asText())) return true;
+            }
+        }
+        return false;
     }
 
     public List<TaskStep> steps(Long taskId) {
@@ -195,9 +239,6 @@ public class WorkflowRuntimeService {
         step.setPortOutSnapshot(WorkflowPortSnapshots.initialize(node.getPorts(), "OUT"));
         ObjectNode variableSpace = task.getTaskVariables() != null && task.getTaskVariables().isObject()
                 ? (ObjectNode) task.getTaskVariables().deepCopy() : JsonNodeSupport.objectNode();
-        variableSpace.put("_eventMode", "DURABLE_EVENTS_V1");
-        variableSpace.put("_lifecycleEventMode", true);
-        variableSpace.put("_variableEventMode", true);
         if (parentExecutionNo != null) variableSpace.put("_parentExecutionNo", parentExecutionNo);
         if (node.getInVariables() != null && node.getInVariables().isArray()) {
             for (JsonNode declaration : node.getInVariables()) {
@@ -411,7 +452,6 @@ public class WorkflowRuntimeService {
                     .put("eventType", "PORT_VALUE_RECEIVED")
                     .set("payload", payload);
             variables.set("_workflowEvents", events);
-            variables.put("_variableEventMode", true);
             current.setVariableSpace(variables);
             step.setVariableSpace(variables.deepCopy());
             stepMapper.updateById(current);
@@ -467,11 +507,6 @@ public class WorkflowRuntimeService {
         if (current == null) current = step;
         ObjectNode variables = current.getVariableSpace() != null && current.getVariableSpace().isObject()
                 ? (ObjectNode) current.getVariableSpace().deepCopy() : JsonNodeSupport.objectNode();
-        if ("NODE_CREATED".equals(eventType) || "NODE_LIFECYCLE_CHANGED".equals(eventType)) {
-            variables.put("_lifecycleEventMode", true);
-        } else if ("VARIABLES_CHANGED".equals(eventType)) {
-            variables.put("_variableEventMode", true);
-        }
         ArrayNode events = variables.path("_workflowEvents").isArray()
                 ? (ArrayNode) variables.path("_workflowEvents") : JsonNodeSupport.arrayNode();
         events.addObject().put("eventId", UUID.randomUUID().toString())
@@ -483,10 +518,18 @@ public class WorkflowRuntimeService {
         stepMapper.updateById(current);
     }
 
+    @Transactional(rollbackFor = Exception.class)
     public void updateOutputSnapshot(TaskStep step, JsonNode snapshot) {
-        step.setInterfaceOutSnapshot(snapshot);
-        stepMapper.updateById(step);
-        publishNode(step);
+        TaskStep target = loadStepForUpdate(step);
+        target.setInterfaceOutSnapshot(snapshot);
+        stepMapper.updateById(target);
+        if (target != step) {
+            step.setInterfaceOutSnapshot(snapshot);
+            if (target.getVariableSpace() != null) {
+                step.setVariableSpace(target.getVariableSpace().deepCopy());
+            }
+        }
+        publishNode(target);
     }
 
     public void updatePortInSnapshot(TaskStep step, JsonNode snapshot) {
@@ -536,6 +579,9 @@ public class WorkflowRuntimeService {
             payload.set("after", afterChanges);
             payload.set("changedPaths", changedPaths);
             appendWorkflowEvent(current, "VARIABLES_CHANGED", payload);
+            if (current != step && current.getVariableSpace() != null) {
+                step.setVariableSpace(current.getVariableSpace().deepCopy());
+            }
         }
         publishNode(current);
     }

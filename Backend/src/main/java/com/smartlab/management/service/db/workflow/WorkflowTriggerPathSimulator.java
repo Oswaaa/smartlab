@@ -56,8 +56,8 @@ public class WorkflowTriggerPathSimulator {
         return simulate(workflow, stateBudget, deviceOutcomes, null);
     }
 
-    SimulationResult simulate(WorkflowDefinitionCompiler.CompiledWorkflow workflow, int stateBudget,
-                              Map<Long, String> deviceOutcomes, SimulationContext context) {
+    public SimulationResult simulate(WorkflowDefinitionCompiler.CompiledWorkflow workflow, int stateBudget,
+                                     Map<Long, String> deviceOutcomes, SimulationContext context) {
         if (workflow == null || stateBudget <= 0) {
             return new SimulationResult(false, false, List.of(), List.of(), List.of(), List.of(issue(
                     "SIM_TRIGGER_INPUT", "", "触发器路径校验缺少流程或有效的状态预算", "重新提交流程后重试")));
@@ -506,54 +506,13 @@ public class WorkflowTriggerPathSimulator {
         ObjectNode eventVariables = nodeState.variables.deepCopy();
         String lifecycleAtEvent = event.afterState() == null ? nodeState.lifecycle : event.afterState();
 
-        for (JsonNode interfaceNode : interfacesFor(node, event, nodeState.lifecycle)) {
-            if (event.type() == WorkflowPathEvent.Type.ROUND) {
-                WorkflowIssue roundIssue = runRoundTriggers(workflow, state, node, nodeState, interfaceNode,
-                        eventVariables, lifecycleAtEvent);
-                if (roundIssue != null) return roundIssue;
-                continue;
-            }
+        for (JsonNode interfaceNode : interfacesFor(node, event, lifecycleAtEvent)) {
             ObjectNode snapshot = eventSnapshot(nodeState, event, interfaceNode, eventVariables, lifecycleAtEvent);
             List<JsonNode> matches = triggerSemantics.matchingTriggers(interfaceNode,
-                    eventKind(event), true, true, event.changedPaths(), snapshot, conditionEvaluator);
+                    eventKind(event), event.changedPaths(), snapshot, conditionEvaluator);
             for (JsonNode trigger : matches) {
                 WorkflowIssue actionIssue = runActions(workflow, state, node, nodeState, interfaceNode, trigger);
                 if (actionIssue != null) return actionIssue;
-            }
-        }
-        if (event.type() != WorkflowPathEvent.Type.ROUND
-                && state.pendingEvents.stream().noneMatch(pending -> pending.type() == WorkflowPathEvent.Type.ROUND
-                && pending.nodeIdRef() == event.nodeIdRef())) {
-            state.pendingEvents.addLast(new WorkflowPathEvent(WorkflowPathEvent.Type.ROUND,
-                    event.nodeIdRef(), null, null, null, null, null, List.of()));
-        }
-        return null;
-    }
-
-    private WorkflowIssue runRoundTriggers(WorkflowDefinitionCompiler.CompiledWorkflow workflow,
-                                           WorkflowPathState state, JsonNode node,
-                                           WorkflowPathState.NodeState nodeState, JsonNode interfaceNode,
-                                           ObjectNode eventVariables, String lifecycleAtEvent) {
-        String interfaceName = interfaceNode.path("name").asText("");
-        ObjectNode snapshot = eventSnapshot(nodeState,
-                new WorkflowPathEvent(WorkflowPathEvent.Type.ROUND, 0, null, null, null, null, null, List.of()),
-                interfaceNode, eventVariables, lifecycleAtEvent);
-        JsonNode triggers = interfaceNode.path("bindingTriggers");
-        if (!triggers.isArray()) return null;
-        for (int index = 0; index < triggers.size(); index++) {
-            JsonNode trigger = triggers.get(index);
-            JsonNode condition = trigger.path("condition");
-            if (!triggerSemantics.eligible(condition, WorkflowTriggerSemantics.EventKind.ROUND,
-                    true, true, List.of())) continue;
-            String edgeKey = interfaceName + "::" + index;
-            boolean previous = nodeState.triggerEdges.path(edgeKey).asBoolean(false);
-            boolean current = conditionEvaluator.evaluate(condition, snapshot);
-            if (current && !previous) {
-                nodeState.triggerEdges.put(edgeKey, true);
-                WorkflowIssue actionIssue = runActions(workflow, state, node, nodeState, interfaceNode, trigger);
-                if (actionIssue != null) return actionIssue;
-            } else if (!current && previous) {
-                nodeState.triggerEdges.put(edgeKey, false);
             }
         }
         return null;
@@ -756,8 +715,8 @@ public class WorkflowTriggerPathSimulator {
             ObjectNode eventContext = snapshot.putObject("event");
             eventContext.put("eventType", switch (event.type()) {
                 case LIFECYCLE -> "NODE_LIFECYCLE_CHANGED";
+                case TASK_LIFECYCLE -> "TASK_LIFECYCLE_CHANGED";
                 case VARIABLES -> "VARIABLES_CHANGED";
-                case ROUND -> "ROUND";
                 case SIGNAL -> "SIGNAL_RECEIVED";
             });
             if (event.beforeState() != null) eventContext.putObject("before").put("nodeLifecycleState", event.beforeState());
@@ -767,7 +726,7 @@ public class WorkflowTriggerPathSimulator {
         String interfaceName = interfaceNode.path("name").asText("");
         ObjectNode lastSignal = nodeState.interfaceSignals.get(interfaceName);
         if (lastSignal != null && (event.type() == WorkflowPathEvent.Type.LIFECYCLE
-                || event.type() == WorkflowPathEvent.Type.ROUND)) {
+                || event.type() == WorkflowPathEvent.Type.TASK_LIFECYCLE)) {
             snapshot.set("signalName", lastSignal.path("signalName").deepCopy());
             if (lastSignal.path("payload").isObject()) snapshot.set("payload", lastSignal.path("payload").deepCopy());
         }
@@ -779,16 +738,16 @@ public class WorkflowTriggerPathSimulator {
         boolean terminal = Set.of("SUCCEEDED", "FAILED", "TERMINATED").contains(lifecycle);
         JsonNode declared = node.path("interfaces");
         if (!declared.isArray()) return interfaces;
-        for (JsonNode item : declared) {
-            if (event.type() == WorkflowPathEvent.Type.SIGNAL
-                    && !event.interfaceName().equals(item.path("name").asText())) continue;
-            if (event.type() == WorkflowPathEvent.Type.ROUND
-                    && !"OUT".equals(item.path("direction").asText())) continue;
-            interfaces.add(item);
-        }
-        if (event.type() == WorkflowPathEvent.Type.ROUND && !terminal) {
+        if (event.type() == WorkflowPathEvent.Type.SIGNAL) {
             for (JsonNode item : declared) {
-                if ("IN".equals(item.path("direction").asText())) interfaces.add(item);
+                if (event.interfaceName().equals(item.path("name").asText())) interfaces.add(item);
+            }
+            return interfaces;
+        }
+        List<String> directions = terminal ? List.of("OUT") : List.of("OUT", "IN");
+        for (String direction : directions) {
+            for (JsonNode item : declared) {
+                if (direction.equals(item.path("direction").asText())) interfaces.add(item);
             }
         }
         return interfaces;
@@ -796,15 +755,15 @@ public class WorkflowTriggerPathSimulator {
 
     private boolean eligible(JsonNode condition, WorkflowPathEvent event) {
         WorkflowTriggerSemantics.EventKind kind = eventKind(event);
-        return triggerSemantics.eligible(condition, kind, true, true, event.changedPaths());
+        return triggerSemantics.eligible(condition, kind, event.changedPaths());
     }
 
     private WorkflowTriggerSemantics.EventKind eventKind(WorkflowPathEvent event) {
         return switch (event.type()) {
             case SIGNAL -> WorkflowTriggerSemantics.EventKind.SIGNAL;
             case LIFECYCLE -> WorkflowTriggerSemantics.EventKind.LIFECYCLE;
+            case TASK_LIFECYCLE -> WorkflowTriggerSemantics.EventKind.TASK_LIFECYCLE;
             case VARIABLES -> WorkflowTriggerSemantics.EventKind.VARIABLES;
-            case ROUND -> WorkflowTriggerSemantics.EventKind.ROUND;
         };
     }
 

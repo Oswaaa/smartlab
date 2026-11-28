@@ -408,21 +408,26 @@ AND 组合：`logic` 必须为 `AND`。`conditions` 仅含单个判断，禁止�
 }
 ```
 
-区分多条出口：将 `condition` 改为 AND，保留 `nodeLifecycleState = RUNNING`，并追加对本节点变量的判断。各出口条件须互斥或可区分路径。
+`BRANCH` 节点用于按出口触发器条件路由控制流：将 `condition` 改为 AND，保留 `nodeLifecycleState = RUNNING` 并追加对本节点变量的判断；当各出口条件互斥时，单次运行仅激活满足条件的 1 条支路；当多个出口条件同时成立时，可同时激活多条支路实现并行扇出。
 
-**AGGREGATE 出口**（控制接口 `name` 必须为 `Interface_workflow_out`）。动作结构与 BRANCH 出口相同，`condition` 固定为：
+**AGGREGATE 出口**（控制接口 `name` 必须为 `Interface_workflow_out`）。`AGGREGATE` 节点用于多路控制流的计数汇聚：每当任一控制入边收到 `ACTIVE`，内置变量 `aggregateCount` 自动加 1；达到设定门槛后触发出口并向 `Interface_workflow_out` 发出 `ACTIVE`。动作结构与 BRANCH 出口相同，`condition` 为：
 
 ```json
 {
   "logic": "AND",
   "conditions": [
-    { "object": "aggregateCount", "operator": ">=", "threshold": "<NODE_TO_NODE 入边数>" },
+    { "object": "aggregateCount", "operator": ">=", "threshold": "<汇聚门槛 M>" },
     { "object": "nodeLifecycleState", "operator": "=", "threshold": "RUNNING" }
   ]
 }
 ```
 
-`threshold` 等于该聚合节点实际控制入边数（汇聚门槛）。EMIT 动作的 `targetInterfaceName` 为 `Interface_workflow_out`。
+`threshold` 为汇聚门槛整数（须满足 `1 <= threshold <= 该节点实际 NODE_TO_NODE 控制入边数 N`），应根据上游到达语义与业务需求确定，不能一概写死为入边数：
+- 若上游为多路并行执行且需等待全部支路完成后再推进（N 进 N 全汇聚），取 `N`；
+- 若上游来自互斥 `BRANCH`、单次执行只会有 1 条支路到达该汇聚节点（N 进 1 汇合），取 `1`；
+- 若业务要求部分支路到达即推进（N 进 M 门槛汇聚，如三进二、五进三），取对应门槛 `M`。
+
+EMIT 动作的 `targetInterfaceName` 为 `Interface_workflow_out`。
 
 **AGGREGATE 额外入口**（`direction=IN`）：
 

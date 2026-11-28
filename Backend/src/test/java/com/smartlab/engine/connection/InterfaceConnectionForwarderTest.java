@@ -230,6 +230,40 @@ class InterfaceConnectionForwarderTest {
         assertThat(index.deviceToNode(99L)).hasSize(1);
     }
 
+    @Test
+    void cmdStateSequenceAssignsDistinctEventIdsAcrossSentRunningAndCompleted() {
+        Task task = task();
+        TaskStep step = step("RUNNING");
+        FlowNode node = deviceNode();
+        stubDevicePair(node);
+        index.upsert(new LiveInterfaceConnection("DEVICE_TO_NODE", task.getId(), node.getFlowModelId(),
+                null, node.getNodeIdRef(), "Interface_state_out", "state-in",
+                21L, 99L, null, step.getId()));
+        index.occupy(99L, task.getId(), step.getId(), "m-1");
+        when(runtime.step(step.getId())).thenReturn(step);
+        when(runtime.task(task.getId())).thenReturn(task);
+        when(flowNodes.getById(node.getId())).thenReturn(node);
+        doUpdateInput(step);
+
+        for (String stateName : List.of("SENT", "RUNNING", "COMPLETED")) {
+            ObjectNode signal = JsonNodeSupport.objectNode().put("signalName", "CMD_STATE");
+            signal.set("payload", JsonNodeSupport.objectNode()
+                    .put("deviceModelId", 21L).put("deviceInstanceId", 99L)
+                    .put("messageId", "m-1").put("stateName", stateName).put("timestamp", 1000L));
+            forwarder.onStateMachineSignal(new StateMachineInterfaceSignalEvent(
+                    99L, "Interface_state_out", "STATE", signal, Map.of("messageId", "m-1")));
+        }
+
+        ArgumentCaptor<String> eventIds = ArgumentCaptor.forClass(String.class);
+        verify(runtime, org.mockito.Mockito.times(3)).receiveWorkflowEvent(eq(step),
+                org.mockito.ArgumentMatchers.any(), eq("state-in"), eq("CMD_STATE"),
+                org.mockito.ArgumentMatchers.any(), eventIds.capture());
+        assertThat(eventIds.getAllValues()).containsExactly(
+                "m-1:CMD_STATE:SENT:1000",
+                "m-1:CMD_STATE:RUNNING:1000",
+                "m-1:CMD_STATE:COMPLETED:1000");
+    }
+
     private void stubDevicePair(FlowNode node) {
         WorkflowDetailResponse definition = new WorkflowDetailResponse();
         ObjectNode outbound = JsonNodeSupport.objectNode().put("connectionType", "NODE_TO_DEVICE");

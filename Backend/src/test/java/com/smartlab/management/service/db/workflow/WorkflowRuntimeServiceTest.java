@@ -248,6 +248,28 @@ class WorkflowRuntimeServiceTest {
     }
 
     @Test
+    void updateOutputSnapshotPreservesPersistedVariableSpaceFromDatabase() {
+        TaskStepMapper steps = mock(TaskStepMapper.class);
+        WorkflowRuntimeService runtime = runtime(steps, mock(FlowNodeMapper.class));
+        TaskStep stale = stepWithId(12L, "RUNNING");
+        stale.setVariableSpace(JsonNodeSupport.objectNode().put("stale", true));
+        TaskStep persisted = stepWithId(12L, "RUNNING");
+        ObjectNode latestVariables = JsonNodeSupport.objectNode();
+        latestVariables.putObject("_workflowEventAcks").put("evt-1", true);
+        persisted.setVariableSpace(latestVariables);
+        when(steps.selectByIdForUpdate(12L)).thenReturn(persisted);
+        ArrayNode snapshot = JsonNodeSupport.arrayNode();
+        snapshot.addObject().put("interfaceName", "Interface_state_out").put("signalName", "WF_EXECUTE_START");
+
+        runtime.updateOutputSnapshot(stale, snapshot);
+
+        verify(steps).updateById(persisted);
+        assertEquals(snapshot, persisted.getInterfaceOutSnapshot());
+        assertTrue(persisted.getVariableSpace().path("_workflowEventAcks").path("evt-1").asBoolean());
+        assertTrue(stale.getVariableSpace().path("_workflowEventAcks").path("evt-1").asBoolean());
+    }
+
+    @Test
     void snapshotAndPortUpdatesPublishNodeObservation() {
         TaskStepMapper steps = mock(TaskStepMapper.class);
         FlowNodeMapper nodes = mock(FlowNodeMapper.class);
@@ -433,6 +455,53 @@ class WorkflowRuntimeServiceTest {
         assertDoesNotThrow(() -> runtime.beginTerminationStep(step));
         assertDoesNotThrow(() -> runtime.terminateStep(step, JsonNodeSupport.objectNode()));
         verify(steps, times(4)).updateById(step);
+    }
+
+    @Test
+    void taskStepMapperSelectByIdForUpdateUsesBaseMapperSelectOneSoAutoResultMapDeserializesJsonb() throws Exception {
+        var method = TaskStepMapper.class.getMethod("selectByIdForUpdate", Long.class);
+        assertTrue(method.isDefault(), "selectByIdForUpdate must be a default method using BaseMapper.selectOne");
+        assertTrue(method.getAnnotation(org.apache.ibatis.annotations.Select.class) == null,
+                "Raw @Select bypasses MyBatis-Plus autoResultMap and drops JSONB fields like variable_space");
+
+        TaskStepMapper mapper = mock(TaskStepMapper.class);
+        TaskStep expected = step("RUNNING");
+        expected.setVariableSpace(JsonNodeSupport.objectNode()
+                .put("_executionNo", 2)
+                .put("temperature", 42));
+        when(mapper.selectByIdForUpdate(11L)).thenCallRealMethod();
+        when(mapper.selectOne(any())).thenReturn(expected);
+
+        TaskStep actual = mapper.selectByIdForUpdate(11L);
+
+        assertEquals(expected, actual);
+        assertEquals(2, actual.getVariableSpace().path("_executionNo").asInt());
+        assertEquals(42, actual.getVariableSpace().path("temperature").asInt());
+        verify(mapper).selectOne(any());
+    }
+
+    @Test
+    void ensureTaskLifecycleEventEnqueuesOnceAndSkipsWhenAlreadyPendingOrAcknowledged() {
+        TaskStepMapper steps = mock(TaskStepMapper.class);
+        WorkflowRuntimeService runtime = runtime(steps, mock(FlowNodeMapper.class));
+        TaskStep step = step("RUNNING");
+        step.setVariableSpace(JsonNodeSupport.objectNode());
+        when(steps.selectByIdForUpdate(11L)).thenReturn(step);
+
+        runtime.ensureTaskLifecycleEvent(step, 5L, "TERMINATING");
+        runtime.ensureTaskLifecycleEvent(step, 5L, "TERMINATING");
+
+        assertEquals(1, runtime.pendingWorkflowEvents(step).size());
+        assertEquals("TASK_LIFECYCLE_CHANGED", runtime.pendingWorkflowEvents(step).get(0).path("eventType").asText());
+        assertEquals("TERMINATING", runtime.pendingWorkflowEvents(step).get(0).path("payload").path("afterState").asText());
+        verify(steps, times(1)).selectByIdForUpdate(11L);
+
+        String eventId = runtime.pendingWorkflowEvents(step).get(0).path("eventId").asText();
+        runtime.acknowledgeWorkflowEvent(step, eventId);
+        runtime.ensureTaskLifecycleEvent(step, 5L, "TERMINATING");
+
+        assertTrue(runtime.pendingWorkflowEvents(step).isEmpty());
+        verify(steps, times(2)).selectByIdForUpdate(11L);
     }
 
     private WorkflowRuntimeService runtime(TaskStepMapper steps, FlowNodeMapper nodes) {

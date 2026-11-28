@@ -7,7 +7,7 @@ import java.util.List;
 record WorkflowPathEvent(Type type, long nodeIdRef, String interfaceName, String signalName,
                          ObjectNode payload, String beforeState, String afterState,
                          List<String> changedPaths) {
-    enum Type { SIGNAL, LIFECYCLE, VARIABLES, ROUND }
+    enum Type { SIGNAL, LIFECYCLE, TASK_LIFECYCLE, VARIABLES }
 
     WorkflowPathEvent {
         payload = payload == null ? null : payload.deepCopy();

@@ -114,9 +114,31 @@ public class WorkflowService extends ManagementCrudService<FlowModels> {
         if (cached != null && cached.compiled() != null) return cached.compiled();
         WorkflowDetailResponse detail = cached != null ? cached.definition() : getDefinition(id);
         if (detail == null) throw new IllegalArgumentException("流程模型不存在: " + id);
-        WorkflowDefinitionCompiler.CompiledWorkflow compiled = compiler.compile(WorkflowModelDocuments.toDocument(detail));
+        WorkflowModelDocument document = WorkflowModelDocuments.toDocument(detail);
+        attachPersistedNodeRefs(document, detail.getNodeIdRefs());
+        WorkflowDefinitionCompiler.CompiledWorkflow compiled = compiler.compile(document);
         definitionCache.put(id, new CachedDefinition(detail, compiled));
         return compiled;
+    }
+
+    private void attachPersistedNodeRefs(WorkflowModelDocument document, JsonNode nodeIdRefs) {
+        if (document == null || document.getNodes() == null || !document.getNodes().isArray()
+                || nodeIdRefs == null || !nodeIdRefs.isArray()) {
+            return;
+        }
+        Map<String, Long> refByName = new LinkedHashMap<>();
+        for (JsonNode item : nodeIdRefs) {
+            if (item == null || !item.isObject() || !item.path("nodeIdRef").canConvertToLong()) continue;
+            long ref = item.path("nodeIdRef").asLong();
+            String name = item.path("nodeName").asText("");
+            if (ref > 0 && !name.isBlank()) refByName.put(name, ref);
+        }
+        if (refByName.isEmpty()) return;
+        for (JsonNode node : document.getNodes()) {
+            if (!(node instanceof ObjectNode object)) continue;
+            Long ref = refByName.get(object.path("name").asText(""));
+            if (ref != null && ref > 0) object.put("nodeIdRef", ref);
+        }
     }
 
     public WorkflowDefinitionCompiler.CompiledWorkflow compileDocument(WorkflowModelDocument document) {
@@ -256,13 +278,31 @@ public class WorkflowService extends ManagementCrudService<FlowModels> {
     private void assignNodeRefs(ArrayNode definitions, FlowModels existing) {
         Map<String, Long> existingByName = new LinkedHashMap<>();
         long next = 1;
-        if (existing != null && existing.getNodes() != null) for (JsonNode ref : existing.getNodes()) { long value = ref.path("nodeIdRef").asLong(); existingByName.put(ref.path("nodeName").asText(), value); next = Math.max(next, value + 1); }
+        if (existing != null && existing.getNodes() != null) {
+            for (JsonNode ref : existing.getNodes()) {
+                long value = ref.path("nodeIdRef").asLong();
+                if (value > 0) {
+                    existingByName.put(ref.path("nodeName").asText(), value);
+                    next = Math.max(next, value + 1);
+                }
+            }
+        }
         Set<Long> used = new HashSet<>();
-        for (JsonNode node : definitions) if (node instanceof ObjectNode object) {
+        for (JsonNode node : definitions) {
+            if (!(node instanceof ObjectNode object)) continue;
             long requested = object.path("nodeIdRef").asLong();
-            long assigned = requested > 0 && existingByName.containsValue(requested) && used.add(requested) ? requested : existingByName.getOrDefault(object.path("name").asText(), 0L);
-            if (assigned > 0 && !used.contains(assigned)) used.add(assigned);
-            if (assigned <= 0) { while (used.contains(next)) next++; assigned = next++; used.add(assigned); }
+            long byName = existingByName.getOrDefault(object.path("name").asText(), 0L);
+            long assigned = 0L;
+            if (requested > 0 && existingByName.containsValue(requested) && used.add(requested)) {
+                assigned = requested;
+            } else if (byName > 0 && used.add(byName)) {
+                assigned = byName;
+            }
+            if (assigned <= 0) {
+                while (used.contains(next)) next++;
+                assigned = next++;
+                used.add(assigned);
+            }
             object.put("nodeIdRef", assigned);
         }
     }

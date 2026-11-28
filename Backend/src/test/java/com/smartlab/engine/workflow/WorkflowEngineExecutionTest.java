@@ -61,10 +61,42 @@ class WorkflowEngineExecutionTest {
                 Map.of(), Map.of(), Map.of(), Map.of("candidate", node.getNodeIdRef()), 1L, 2L));
         doAnswer(invocation -> {
             ObjectNode merged = (ObjectNode) step.getVariableSpace().deepCopy();
-            merge(merged, invocation.getArgument(1));
+            JsonNode updates = invocation.getArgument(1);
+            ObjectNode before = merged.deepCopy();
+            merge(merged, updates);
+            ArrayNode changedPaths = JsonNodeSupport.arrayNode();
+            ObjectNode beforeChanges = JsonNodeSupport.objectNode();
+            ObjectNode afterChanges = JsonNodeSupport.objectNode();
+            updates.fieldNames().forEachRemaining(name -> {
+                if (name.startsWith("_")) return;
+                JsonNode oldVal = before.get(name);
+                JsonNode newVal = merged.get(name);
+                if (java.util.Objects.equals(oldVal, newVal)) return;
+                if (oldVal == null) beforeChanges.putNull(name);
+                else beforeChanges.set(name, oldVal.deepCopy());
+                afterChanges.set(name, newVal.deepCopy());
+                changedPaths.add(name);
+            });
+            if (!changedPaths.isEmpty()) {
+                ObjectNode payload = JsonNodeSupport.objectNode();
+                payload.set("before", beforeChanges);
+                payload.set("after", afterChanges);
+                payload.set("changedPaths", changedPaths);
+                merged.withArray("_workflowEvents").addObject()
+                        .put("eventId", "var-evt-" + changedPaths.get(0).asText())
+                        .put("eventType", "VARIABLES_CHANGED")
+                        .set("payload", payload);
+            }
             step.setVariableSpace(merged);
             return null;
         }).when(runtime).mergeVariableSpace(eq(step), org.mockito.ArgumentMatchers.any());
+        when(runtime.pendingWorkflowEvents(step)).thenAnswer(invocation -> {
+            JsonNode events = step.getVariableSpace().path("_workflowEvents");
+            if (!events.isArray()) return List.of();
+            List<JsonNode> list = new ArrayList<>();
+            events.forEach(item -> list.add(item.deepCopy()));
+            return list;
+        });
 
         engine.processTask(task);
 
@@ -95,6 +127,13 @@ class WorkflowEngineExecutionTest {
         when(flowNodes.getById(step.getFlowNodeId())).thenReturn(node);
         when(operations.resolveMappedVariables(task, step, node)).thenReturn(JsonNodeSupport.objectNode());
         when(workflows.compileDefinition(node.getFlowModelId())).thenReturn(emptyCompiledWorkflow());
+        List<JsonNode> queue = new ArrayList<>(List.of(variableChangedEvent("var-ready", "ready", false, true)));
+        when(runtime.pendingWorkflowEvents(step)).thenAnswer(invocation -> List.copyOf(queue));
+        doAnswer(invocation -> {
+            String id = invocation.getArgument(1);
+            queue.removeIf(item -> id.equals(item.path("eventId").asText()));
+            return null;
+        }).when(runtime).acknowledgeWorkflowEvent(eq(step), org.mockito.ArgumentMatchers.anyString());
         doAnswer(invocation -> {
             ObjectNode merged = step.getVariableSpace() == null
                     ? JsonNodeSupport.objectNode() : (ObjectNode) step.getVariableSpace().deepCopy();
@@ -106,6 +145,7 @@ class WorkflowEngineExecutionTest {
         lifecycleEngine.processTask(task);
         assertThat(executionOrder).containsExactly("UPDATE");
 
+        queue.add(lifecycleEvent("life-succeeded", "RUNNING", "SUCCEEDED"));
         lifecycleEngine.processTask(task);
         assertThat(executionOrder).containsExactly("UPDATE", "EMIT");
         assertThat(step.getVariableSpace().path("_triggerStates")
@@ -148,6 +188,13 @@ class WorkflowEngineExecutionTest {
         when(flowNodes.getById(step.getFlowNodeId())).thenReturn(node);
         when(operations.resolveMappedVariables(task, step, node)).thenReturn(JsonNodeSupport.objectNode());
         when(workflows.compileDefinition(node.getFlowModelId())).thenReturn(emptyCompiledWorkflow());
+        List<JsonNode> queue = new ArrayList<>(List.of(lifecycleEvent("life-running", "PENDING", "RUNNING")));
+        when(runtime.pendingWorkflowEvents(step)).thenAnswer(invocation -> List.copyOf(queue));
+        doAnswer(invocation -> {
+            String id = invocation.getArgument(1);
+            queue.removeIf(item -> id.equals(item.path("eventId").asText()));
+            return null;
+        }).when(runtime).acknowledgeWorkflowEvent(eq(step), org.mockito.ArgumentMatchers.anyString());
         doAnswer(invocation -> {
             ObjectNode merged = step.getVariableSpace() == null
                     ? JsonNodeSupport.objectNode() : (ObjectNode) step.getVariableSpace().deepCopy();
@@ -160,6 +207,7 @@ class WorkflowEngineExecutionTest {
         assertThat(executionOrder).containsExactly("UPDATE");
         assertThat(step.getNodeStatus()).isEqualTo("SUCCEEDED");
 
+        queue.add(lifecycleEvent("life-succeeded", "RUNNING", "SUCCEEDED"));
         lifecycleEngine.processTask(task);
         assertThat(executionOrder).containsExactly("UPDATE", "EMIT");
         com.fasterxml.jackson.databind.JsonNode states = step.getVariableSpace().path("_triggerStates");
@@ -185,6 +233,8 @@ class WorkflowEngineExecutionTest {
         FlowNode node = pollingNode(List.of(output));
         node.setActions(JsonNodeSupport.arrayNode().add("UPDATE").add("EMIT"));
         stubPoll(task, step, node);
+        when(runtime.pendingWorkflowEvents(step)).thenReturn(
+                List.of(variableChangedEvent("var-ready", "ready", false, true)), List.of());
         when(workflows.compileDefinition(node.getFlowModelId())).thenReturn(emptyCompiledWorkflow());
 
         engine.processTask(task);
@@ -292,6 +342,7 @@ class WorkflowEngineExecutionTest {
                 new WorkflowConditionEvaluator(), new ConstraintExpressionEvaluator(), terminalRegistry,
                 operations);
         stubPoll(task, step, node);
+        stubPendingEvents(step, lifecycleEvent("life-succeeded", "RUNNING", "SUCCEEDED"));
         when(workflows.compileDefinition(node.getFlowModelId())).thenReturn(emptyCompiledWorkflow());
 
         terminalEngine.processTask(task);
@@ -312,12 +363,11 @@ class WorkflowEngineExecutionTest {
                 new WorkflowConditionEvaluator(), new ConstraintExpressionEvaluator(), registry,
                 operations);
         stubPoll(task, step, node);
-        when(runtime.isLifecycleEventDrivenStep(step)).thenReturn(true);
         ObjectNode lifecycleEvent = JsonNodeSupport.objectNode().put("eventId", "life-1")
                 .put("eventType", "NODE_LIFECYCLE_CHANGED");
         lifecycleEvent.set("payload", JsonNodeSupport.objectNode()
                 .put("beforeState", "RUNNING").put("afterState", "SUCCEEDED"));
-        when(runtime.pendingWorkflowEvents(step)).thenReturn(List.of(lifecycleEvent));
+        stubPendingEvents(step, lifecycleEvent);
         when(workflows.compileDefinition(node.getFlowModelId())).thenReturn(emptyCompiledWorkflow());
         doAnswer(invocation -> {
             ObjectNode merged = step.getVariableSpace() == null
@@ -344,7 +394,6 @@ class WorkflowEngineExecutionTest {
         FlowNode node = pollingNode(List.of(output));
         node.setActions(JsonNodeSupport.arrayNode().add("UPDATE"));
         stubPoll(task, step, node);
-        when(runtime.isVariableEventDrivenStep(step)).thenReturn(true);
         ObjectNode variableEvent = JsonNodeSupport.objectNode().put("eventId", "var-1")
                 .put("eventType", "VARIABLES_CHANGED");
         ObjectNode variablePayload = JsonNodeSupport.objectNode();
@@ -352,7 +401,7 @@ class WorkflowEngineExecutionTest {
         variablePayload.set("after", JsonNodeSupport.objectNode().put("ready", true));
         variablePayload.set("changedPaths", JsonNodeSupport.arrayNode().add("ready"));
         variableEvent.set("payload", variablePayload);
-        when(runtime.pendingWorkflowEvents(step)).thenReturn(List.of(variableEvent));
+        when(runtime.pendingWorkflowEvents(step)).thenReturn(List.of(variableEvent), List.of());
         when(workflows.compileDefinition(node.getFlowModelId())).thenReturn(emptyCompiledWorkflow());
         doAnswer(invocation -> {
             ObjectNode merged = (ObjectNode) step.getVariableSpace().deepCopy();
@@ -378,14 +427,13 @@ class WorkflowEngineExecutionTest {
         FlowNode node = pollingNode(List.of(output));
         node.setActions(JsonNodeSupport.arrayNode().add("UPDATE"));
         stubPoll(task, step, node);
-        when(runtime.isVariableEventDrivenStep(step)).thenReturn(true);
         ObjectNode portEvent = JsonNodeSupport.objectNode().put("eventId", "port-source-1-exec-2")
                 .put("eventType", "PORT_VALUE_RECEIVED");
         ObjectNode portPayload = JsonNodeSupport.objectNode().put("portName", "camera-out");
         portPayload.set("after", JsonNodeSupport.objectNode().put("closed", false));
         portPayload.set("changedPaths", JsonNodeSupport.arrayNode().add("closed"));
         portEvent.set("payload", portPayload);
-        when(runtime.pendingWorkflowEvents(step)).thenReturn(List.of(portEvent));
+        when(runtime.pendingWorkflowEvents(step)).thenReturn(List.of(portEvent), List.of());
         when(workflows.compileDefinition(node.getFlowModelId())).thenReturn(emptyCompiledWorkflow());
         doAnswer(invocation -> {
             ObjectNode merged = (ObjectNode) step.getVariableSpace().deepCopy();
@@ -491,6 +539,7 @@ class WorkflowEngineExecutionTest {
                                         new ConstraintExpressionEvaluator())))),
                 operations);
         stubPoll(task, step, node);
+        stubPendingEvents(step, lifecycleEvent("life-running", "PENDING", "RUNNING"));
         when(operations.resolveDeviceInstance(task, step, node)).thenReturn(99L);
         when(operations.ensureMessageId(step, 99L, "HEAT")).thenReturn("m-1");
         when(operations.dispatchDeviceSignal(eq(task), eq(step), eq(node), eq(99L), eq("m-1"),
@@ -515,6 +564,70 @@ class WorkflowEngineExecutionTest {
                 .path("payload").path("messageId").asText()).isEqualTo("m-1");
         assertThat(WorkflowInterfaceSnapshots.find(step.getInterfaceOutSnapshot(), "Interface_state_out")
                 .path("payload").path("capabilityName").asText()).isEqualTo("HEAT");
+    }
+
+    @Test
+    void deviceBusyDoesNotLogEmissionOrMarkRoundDirtyAndLogsOnceWhenAccepted() {
+        Task task = pollingTask();
+        TaskStep step = pollingStep("RUNNING");
+        ObjectNode stateOut = JsonNodeSupport.objectNode();
+        stateOut.put("name", "Interface_state_out");
+        stateOut.put("direction", "OUT");
+        stateOut.put("interfaceType", "STATE");
+        stateOut.putArray("allowedSignals").add("WF_EXECUTE_START");
+        ObjectNode trigger = stateOut.putArray("bindingTriggers").addObject();
+        trigger.putObject("condition").put("object", "nodeLifecycleState")
+                .put("operator", "=").put("threshold", "RUNNING");
+        trigger.putObject("action").put("actionName", "EMIT").putObject("payload")
+                .put("targetInterfaceName", "Interface_state_out").put("signalName", "WF_EXECUTE_START");
+        FlowNode node = pollingNode(List.of(stateOut));
+        node.setCapability(JsonNodeSupport.objectNode().put("capabilityName", "HEAT")
+                .set("capabilityParameters", JsonNodeSupport.objectNode().put("temperature", 80)));
+        node.setActions(JsonNodeSupport.arrayNode().add("EMIT"));
+        step.setInterfaceOutSnapshot(WorkflowInterfaceSnapshots.initialize(node.getInterfaces(), "OUT"));
+        ObjectNode lifecycleEvent = JsonNodeSupport.objectNode()
+                .put("eventId", "evt-running")
+                .put("eventType", "NODE_LIFECYCLE_CHANGED");
+        lifecycleEvent.putObject("payload").put("beforeState", "PENDING").put("afterState", "RUNNING");
+        step.setVariableSpace(JsonNodeSupport.objectNode());
+        WorkflowEngine emitEngine = new WorkflowEngine(runtime, workflows, flowNodes,
+                new WorkflowConditionEvaluator(), new ConstraintExpressionEvaluator(),
+                new WorkflowActionRegistry(List.of(
+                        new EmitSignalWorkflowActionExecutor(),
+                        new UpdateWorkflowActionExecutor(new ConstraintExpressionEvaluator(),
+                                new WorkflowExpressionHistoryResolver(workflows, flowNodes, runtime, operations,
+                                        mock(com.smartlab.engine.observation.ObservableSnapshotReader.class),
+                                        new ConstraintExpressionEvaluator())))),
+                operations);
+        stubPoll(task, step, node);
+        when(runtime.pendingWorkflowEvents(step)).thenReturn(
+                List.of(lifecycleEvent),
+                List.of(lifecycleEvent),
+                List.of(lifecycleEvent),
+                List.of());
+        when(operations.resolveDeviceInstance(task, step, node)).thenReturn(99L);
+        when(operations.ensureMessageId(step, 99L, "HEAT")).thenReturn("m-1");
+        when(operations.dispatchDeviceSignal(eq(task), eq(step), eq(node), eq(99L), eq("m-1"),
+                eq("Interface_state_out"), eq("WF_EXECUTE_START"), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(WorkflowExecutionOperations.DeviceDispatchResult.DEVICE_BUSY,
+                        WorkflowExecutionOperations.DeviceDispatchResult.DEVICE_BUSY,
+                        WorkflowExecutionOperations.DeviceDispatchResult.ACCEPTED);
+        doAnswer(invocation -> {
+            step.setInterfaceOutSnapshot(invocation.getArgument(1));
+            return null;
+        }).when(runtime).updateOutputSnapshot(eq(step), org.mockito.ArgumentMatchers.any());
+
+        assertThat(emitEngine.processTask(task)).isFalse();
+        assertThat(emitEngine.processTask(task)).isFalse();
+        verify(runtime, never()).appendStepLog(eq(task), eq(step), org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString());
+        verify(runtime, never()).acknowledgeWorkflowEvent(eq(step), eq("evt-running"));
+        verify(runtime, org.mockito.Mockito.times(1)).updateOutputSnapshot(eq(step), org.mockito.ArgumentMatchers.any());
+
+        assertThat(emitEngine.processTask(task)).isTrue();
+        verify(runtime, org.mockito.Mockito.times(1)).appendStepLog(eq(task), eq(step), eq("INFO"),
+                org.mockito.ArgumentMatchers.contains("WF_EXECUTE_START"));
+        verify(runtime, org.mockito.Mockito.times(1)).acknowledgeWorkflowEvent(eq(step), eq("evt-running"));
     }
 
     @Test
@@ -623,6 +736,7 @@ class WorkflowEngineExecutionTest {
                 Map.of(), Map.of(2L, List.of(connection)), Map.of(3L, List.of(connection)),
                 Map.of("source", 2L, "target", 3L), 2L, 3L);
         stubPoll(task, sourceStep, sourceNode);
+        stubPendingEvents(sourceStep, lifecycleEvent("life-running", "PENDING", "RUNNING"));
         when(workflows.compileDefinition(3L)).thenReturn(compiled);
         when(workflows.nodes(3L)).thenReturn(List.of(sourceNode, targetNode));
         when(runtime.createStep(eq(task), eq(targetNode), eq(null), eq(0),
@@ -683,6 +797,7 @@ class WorkflowEngineExecutionTest {
                 Map.of(), Map.of(2L, List.of(connection)), Map.of(3L, List.of(connection)),
                 Map.of("source", 2L, "target", 3L), 2L, 3L);
         stubPoll(task, sourceStep, sourceNode);
+        stubPendingEvents(sourceStep, lifecycleEvent("life-running", "PENDING", "RUNNING"));
         when(workflows.compileDefinition(3L)).thenReturn(compiled);
         when(workflows.nodes(3L)).thenReturn(List.of(sourceNode, targetNode));
         when(runtime.createStep(eq(task), eq(targetNode), eq(null), eq(0),
@@ -716,6 +831,7 @@ class WorkflowEngineExecutionTest {
                 Map.of(), Map.of(2L, List.of(connection)), Map.of(3L, List.of(connection)),
                 Map.of("source", 2L, "target", 3L), 2L, 3L);
         stubPoll(task, sourceStep, sourceNode);
+        stubPendingEvents(sourceStep, lifecycleEvent("life-running", "PENDING", "RUNNING"));
         when(workflows.compileDefinition(3L)).thenReturn(compiled);
         when(workflows.nodes(3L)).thenReturn(List.of(sourceNode, targetNode));
         doAnswer(invocation -> {
@@ -917,6 +1033,8 @@ class WorkflowEngineExecutionTest {
         TaskStep step = pollingStep("PENDING");
         FlowNode node = pollingNode(List.of(triggerInterface("out", "OUT", "out")));
         stubPoll(task, step, node);
+        when(runtime.pendingWorkflowEvents(step)).thenReturn(
+                List.of(variableChangedEvent("var-ready", "ready", false, true)), List.of());
 
         engine.processTask(task);
 
@@ -934,6 +1052,8 @@ class WorkflowEngineExecutionTest {
                 triggerInterface("in-b", "IN", "in-b"),
                 triggerInterface("out-b", "OUT", "out-b")));
         stubPoll(task, step, node);
+        when(runtime.pendingWorkflowEvents(step)).thenReturn(
+                List.of(variableChangedEvent("var-ready", "ready", false, true)), List.of());
 
         engine.processTask(task);
 
@@ -946,19 +1066,19 @@ class WorkflowEngineExecutionTest {
         TaskStep step = pollingStep("RUNNING");
         ObjectNode output = triggerInterface("out", "OUT", "original");
         FlowNode node = pollingNode(List.of(output));
+        ObjectNode readyEvent = variableChangedEvent("var-ready-1", "ready", false, true);
         stubPoll(task, step, node);
+        when(runtime.pendingWorkflowEvents(step)).thenReturn(List.of(readyEvent), List.of());
+        doAnswer(invocation -> {
+            ObjectNode merged = step.getVariableSpace() == null
+                    ? JsonNodeSupport.objectNode() : (ObjectNode) step.getVariableSpace().deepCopy();
+            merge(merged, invocation.getArgument(1));
+            step.setVariableSpace(merged);
+            return null;
+        }).when(runtime).mergeVariableSpace(eq(step), org.mockito.ArgumentMatchers.any());
 
         engine.processTask(task);
 
-        ArgumentCaptor<com.fasterxml.jackson.databind.JsonNode> updates =
-                ArgumentCaptor.forClass(com.fasterxml.jackson.databind.JsonNode.class);
-        verify(runtime, atLeastOnce()).mergeVariableSpace(eq(step), updates.capture());
-        ObjectNode persistedStates = updates.getAllValues().stream()
-                .filter(item -> item.path("_triggerStates").isObject())
-                .map(item -> (ObjectNode) item.path("_triggerStates").deepCopy())
-                .reduce((first, second) -> second)
-                .orElseThrow();
-        step.setVariableSpace(JsonNodeSupport.objectNode().put("ready", true).set("_triggerStates", persistedStates));
         ObjectNode inserted = triggerInterface("unused", "OUT", "inserted")
                 .withArray("bindingTriggers").get(0).deepCopy();
         ((ObjectNode) inserted.path("condition")).put("object", "missing");
@@ -966,6 +1086,7 @@ class WorkflowEngineExecutionTest {
         executionOrder.clear();
         clearInvocations(runtime);
         stubPoll(task, step, node);
+        when(runtime.pendingWorkflowEvents(step)).thenReturn(List.of(readyEvent), List.of());
 
         engine.processTask(task);
 
@@ -992,6 +1113,8 @@ class WorkflowEngineExecutionTest {
                 .put("updateType", "INTERNAL_VARIABLE").put("targetName", "ready").put("value", true);
         FlowNode node = pollingNode(List.of(output));
         stubPoll(task, step, node);
+        when(runtime.pendingWorkflowEvents(step)).thenReturn(
+                List.of(variableChangedEvent("var-ready", "ready", false, true)), List.of());
         doAnswer(invocation -> {
             ObjectNode merged = step.getVariableSpace() == null
                     ? JsonNodeSupport.objectNode() : (ObjectNode) step.getVariableSpace().deepCopy();
@@ -1176,6 +1299,208 @@ class WorkflowEngineExecutionTest {
         verify(operations, never()).resolveMappedVariables(eq(task), eq(sourceStep), eq(sourceNode));
         verify(runtime, never()).updatePortOutSnapshot(eq(sourceStep), org.mockito.ArgumentMatchers.any());
         verify(runtime, never()).updatePortInSnapshot(eq(targetStep), org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void lifecycleTransitionDuringPendingEventSkipsStaleRoundTriggersInSameRound() {
+        Task task = pollingTask();
+        TaskStep step = pollingStep("RUNNING");
+        ObjectNode stateIn = JsonNodeSupport.objectNode();
+        stateIn.put("name", "Interface_state_in");
+        stateIn.put("direction", "IN");
+        stateIn.put("interfaceType", "STATE");
+        stateIn.putArray("allowedSignals").add("CMD_STATE");
+        ObjectNode completedTrigger = stateIn.putArray("bindingTriggers").addObject();
+        completedTrigger.putObject("condition").put("object", "signalName")
+                .put("operator", "=").put("threshold", "CMD_STATE");
+        completedTrigger.putObject("action").put("actionName", "UPDATE").putObject("payload")
+                .put("updateType", "NODE_LIFECYCLE").put("targetName", "SUCCEEDED");
+
+        ObjectNode runningOut = lifecycleTriggerInterface("Interface_state_out", "OUT", "RUNNING", "EMIT");
+        FlowNode node = pollingNode(List.of(runningOut, stateIn));
+        node.setActions(JsonNodeSupport.arrayNode().add("UPDATE").add("EMIT"));
+        step.setInterfaceInSnapshot(WorkflowInterfaceSnapshots.initialize(node.getInterfaces(), "IN"));
+        step.setInterfaceOutSnapshot(WorkflowInterfaceSnapshots.initialize(node.getInterfaces(), "OUT"));
+
+        WorkflowActionRegistry testRegistry = new WorkflowActionRegistry(List.of(
+                mutatingLifecycleExecutor(),
+                executor("EMIT", WorkflowActionResult.continueExecution())));
+        WorkflowEngine testEngine = new WorkflowEngine(runtime, workflows, flowNodes,
+                new WorkflowConditionEvaluator(), new ConstraintExpressionEvaluator(), testRegistry,
+                operations);
+
+        ObjectNode completedEvent = workflowEvent("evt-completed-1", "Interface_state_in", "CMD_STATE",
+                JsonNodeSupport.objectNode().put("stateName", "COMPLETED"));
+        when(runtime.pendingWorkflowEvents(step)).thenReturn(List.of(completedEvent), List.of());
+        when(runtime.pollableSteps(task.getId())).thenReturn(List.of(step));
+        when(runtime.steps(task.getId())).thenReturn(List.of(step));
+        when(runtime.stepsForRound(eq(task.getId()), org.mockito.ArgumentMatchers.any())).thenReturn(List.of(step));
+        when(runtime.task(task.getId())).thenReturn(task);
+        when(flowNodes.getById(step.getFlowNodeId())).thenReturn(node);
+        when(operations.resolveMappedVariables(task, step, node)).thenReturn(JsonNodeSupport.objectNode());
+        when(workflows.compileDefinition(node.getFlowModelId())).thenReturn(emptyCompiledWorkflow());
+
+        testEngine.processTask(task);
+
+        assertThat(step.getNodeStatus()).isEqualTo("SUCCEEDED");
+        assertThat(executionOrder).containsExactly("UPDATE");
+    }
+
+    @Test
+    void terminatingTaskDeliversTaskLifecycleEventToTerminateActiveStep() {
+        Task task = pollingTask();
+        task.setTaskStatus("TERMINATING");
+        TaskStep step = pollingStep("RUNNING");
+        ObjectNode workflowIn = JsonNodeSupport.objectNode();
+        workflowIn.put("name", "Interface_workflow_in");
+        workflowIn.put("direction", "IN");
+        workflowIn.put("interfaceType", "WORKFLOW");
+        workflowIn.putArray("allowedSignals").add("ACTIVE");
+        ObjectNode terminateTrigger = workflowIn.putArray("bindingTriggers").addObject();
+        ObjectNode condition = terminateTrigger.putObject("condition").put("logic", "AND");
+        ArrayNode predicates = condition.putArray("conditions");
+        predicates.addObject().put("object", "taskLifecycleState").put("operator", "=").put("threshold", "TERMINATING");
+        predicates.addObject().put("object", "nodeLifecycleState").put("operator", "=").put("threshold", "RUNNING");
+        terminateTrigger.putObject("action").put("actionName", "UPDATE").putObject("payload")
+                .put("updateType", "NODE_LIFECYCLE").put("targetName", "TERMINATING");
+
+        FlowNode node = pollingNode(List.of(workflowIn));
+        node.setActions(JsonNodeSupport.arrayNode().add("UPDATE"));
+        WorkflowActionExecutor terminatingExecutor = new WorkflowActionExecutor() {
+            @Override
+            public String actionName() {
+                return "UPDATE";
+            }
+
+            @Override
+            public WorkflowActionResult execute(WorkflowActionDefinition action, WorkflowActionContext context) {
+                executionOrder.add("TERMINATE_NODE");
+                context.step().setNodeStatus("TERMINATING");
+                return WorkflowActionResult.continueExecution();
+            }
+        };
+        WorkflowEngine termEngine = new WorkflowEngine(runtime, workflows, flowNodes,
+                new WorkflowConditionEvaluator(), new ConstraintExpressionEvaluator(),
+                new WorkflowActionRegistry(List.of(
+                        terminatingExecutor,
+                        executor("EMIT", WorkflowActionResult.continueExecution()))), operations);
+
+        ObjectNode taskLifecycleEvent = JsonNodeSupport.objectNode()
+                .put("eventId", "task-lifecycle:9:TERMINATING")
+                .put("eventType", "TASK_LIFECYCLE_CHANGED");
+        taskLifecycleEvent.putObject("payload").put("afterState", "TERMINATING");
+        stubPoll(task, step, node);
+        stubPendingEvents(step, taskLifecycleEvent);
+        when(workflows.compileDefinition(node.getFlowModelId())).thenReturn(emptyCompiledWorkflow());
+
+        termEngine.processTask(task);
+
+        verify(runtime).ensureTaskLifecycleEvent(step, 9L, "TERMINATING");
+        assertThat(step.getNodeStatus()).isEqualTo("TERMINATING");
+        assertThat(executionOrder).containsExactly("TERMINATE_NODE");
+        verify(runtime).acknowledgeWorkflowEvent(step, "task-lifecycle:9:TERMINATING");
+    }
+
+    @Test
+    void lifecycleChangeDuringEventLoopDefersRemainingEventsToFreshSnapshotRound() {
+        Task task = pollingTask();
+        task.setTaskStatus("TERMINATING");
+        TaskStep step = pollingStep("PENDING");
+        ObjectNode workflowIn = JsonNodeSupport.objectNode();
+        workflowIn.put("name", "Interface_workflow_in");
+        workflowIn.put("direction", "IN");
+        workflowIn.put("interfaceType", "WORKFLOW");
+        workflowIn.putArray("allowedSignals").add("ACTIVE");
+        ArrayNode triggers = workflowIn.putArray("bindingTriggers");
+
+        ObjectNode pendingTerminate = triggers.addObject();
+        ArrayNode pendingConds = pendingTerminate.putObject("condition").put("logic", "AND").putArray("conditions");
+        pendingConds.addObject().put("object", "taskLifecycleState").put("operator", "=").put("threshold", "TERMINATING");
+        pendingConds.addObject().put("object", "nodeLifecycleState").put("operator", "=").put("threshold", "PENDING");
+        pendingTerminate.putObject("action").put("actionName", "UPDATE").putObject("payload")
+                .put("updateType", "NODE_LIFECYCLE").put("targetName", "TERMINATED");
+
+        ObjectNode runningTerminate = triggers.addObject();
+        ArrayNode runningConds = runningTerminate.putObject("condition").put("logic", "AND").putArray("conditions");
+        runningConds.addObject().put("object", "taskLifecycleState").put("operator", "=").put("threshold", "TERMINATING");
+        runningConds.addObject().put("object", "nodeLifecycleState").put("operator", "=").put("threshold", "RUNNING");
+        runningTerminate.putObject("action").put("actionName", "UPDATE").putObject("payload")
+                .put("updateType", "NODE_LIFECYCLE").put("targetName", "TERMINATING");
+
+        ObjectNode activate = triggers.addObject();
+        activate.putObject("condition").put("object", "signalName").put("operator", "=").put("threshold", "ACTIVE");
+        activate.putObject("action").put("actionName", "UPDATE").putObject("payload")
+                .put("updateType", "NODE_LIFECYCLE").put("targetName", "RUNNING");
+
+        FlowNode node = pollingNode(List.of(workflowIn));
+        node.setActions(JsonNodeSupport.arrayNode().add("UPDATE"));
+        WorkflowActionExecutor lifecycleExecutor = new WorkflowActionExecutor() {
+            @Override
+            public String actionName() {
+                return "UPDATE";
+            }
+
+            @Override
+            public WorkflowActionResult execute(WorkflowActionDefinition action, WorkflowActionContext context) {
+                String target = action.payload().path("targetName").asText();
+                executionOrder.add(context.step().getNodeStatus() + "->" + target);
+                context.step().setNodeStatus(target);
+                return WorkflowActionResult.continueExecution();
+            }
+        };
+        WorkflowEngine raceEngine = new WorkflowEngine(runtime, workflows, flowNodes,
+                new WorkflowConditionEvaluator(), new ConstraintExpressionEvaluator(),
+                new WorkflowActionRegistry(List.of(
+                        lifecycleExecutor,
+                        executor("EMIT", WorkflowActionResult.continueExecution()))), operations);
+
+        ObjectNode activeEvent = workflowEvent("evt-active-1", "Interface_workflow_in", "ACTIVE", null);
+        ObjectNode taskTermEvent = JsonNodeSupport.objectNode()
+                .put("eventId", "task-lifecycle:9:TERMINATING")
+                .put("eventType", "TASK_LIFECYCLE_CHANGED");
+        taskTermEvent.putObject("payload").put("afterState", "TERMINATING");
+        stubPoll(task, step, node);
+        stubPendingEvents(step, activeEvent, taskTermEvent);
+        when(workflows.compileDefinition(node.getFlowModelId())).thenReturn(emptyCompiledWorkflow());
+
+        assertThat(raceEngine.processTask(task)).isTrue();
+        assertThat(step.getNodeStatus()).isEqualTo("RUNNING");
+        assertThat(executionOrder).containsExactly("PENDING->RUNNING");
+
+        raceEngine.processTask(task);
+        assertThat(step.getNodeStatus()).isEqualTo("TERMINATING");
+        assertThat(executionOrder).containsExactly("PENDING->RUNNING", "RUNNING->TERMINATING");
+    }
+
+    private void stubPendingEvents(TaskStep step, JsonNode... initialEvents) {
+        List<JsonNode> queue = new ArrayList<>(List.of(initialEvents));
+        when(runtime.pendingWorkflowEvents(step)).thenAnswer(invocation -> List.copyOf(queue));
+        doAnswer(invocation -> {
+            String id = invocation.getArgument(1);
+            queue.removeIf(item -> id.equals(item.path("eventId").asText()));
+            return null;
+        }).when(runtime).acknowledgeWorkflowEvent(eq(step), org.mockito.ArgumentMatchers.anyString());
+    }
+
+    private ObjectNode lifecycleEvent(String eventId, String beforeState, String afterState) {
+        ObjectNode event = JsonNodeSupport.objectNode()
+                .put("eventId", eventId)
+                .put("eventType", "NODE_LIFECYCLE_CHANGED");
+        ObjectNode payload = event.putObject("payload");
+        if (beforeState != null) payload.put("beforeState", beforeState);
+        payload.put("afterState", afterState);
+        return event;
+    }
+
+    private ObjectNode variableChangedEvent(String eventId, String name, Object before, Object after) {
+        ObjectNode event = JsonNodeSupport.objectNode()
+                .put("eventId", eventId)
+                .put("eventType", "VARIABLES_CHANGED");
+        ObjectNode payload = event.putObject("payload");
+        payload.putObject("before").set(name, JsonNodeSupport.MAPPER.valueToTree(before));
+        payload.putObject("after").set(name, JsonNodeSupport.MAPPER.valueToTree(after));
+        payload.putArray("changedPaths").add(name);
+        return event;
     }
 
     private WorkflowActionExecutor executor(String actionName, WorkflowActionResult result) {

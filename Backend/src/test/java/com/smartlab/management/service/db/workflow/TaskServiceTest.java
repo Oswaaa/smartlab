@@ -1,6 +1,7 @@
 package com.smartlab.management.service.db.workflow;
 
 import com.smartlab.management.entity.workflow.Task;
+import com.smartlab.management.entity.workflow.TaskStep;
 import com.smartlab.management.dto.workflow.WorkflowIssue;
 import com.smartlab.management.mapper.workflow.TaskMapper;
 import com.smartlab.management.mapper.workflow.TaskStepMapper;
@@ -9,6 +10,8 @@ import com.smartlab.management.service.db.resource.adapter.VirtualLeaseService;
 import com.smartlab.global.util.JsonNodeSupport;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
+
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -185,6 +188,38 @@ class TaskServiceTest {
         assertSame(task, result);
         verify(taskMapper, never()).updateById(any(Task.class));
         verifyNoInteractions(logService, publisher);
+    }
+
+    @Test
+    void requestingTerminationBroadcastsTaskLifecycleChangedEventToActiveSteps() {
+        TaskMapper taskMapper = mock(TaskMapper.class);
+        TaskStepMapper stepMapper = mock(TaskStepMapper.class);
+        ExecutionLogService logService = mock(ExecutionLogService.class);
+        ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
+        Task task = new Task();
+        task.setId(7L);
+        task.setTaskStatus("RUNNING");
+        TaskStep activeStep = new TaskStep();
+        activeStep.setId(21L);
+        activeStep.setTaskId(7L);
+        activeStep.setNodeStatus("RUNNING");
+        activeStep.setVariableSpace(JsonNodeSupport.objectNode());
+        when(taskMapper.selectById(7L)).thenReturn(task);
+        when(stepMapper.selectList(any())).thenReturn(List.of(activeStep));
+        when(stepMapper.selectByIdForUpdate(21L)).thenReturn(activeStep);
+        TaskService service = new TaskService(taskMapper, stepMapper, logService, mock(WorkflowService.class),
+                mock(WorkflowTaskResourceService.class), mock(WorkflowExecutionReadinessService.class),
+                mock(TaskConstraintService.class), publisher);
+
+        Task result = service.requestTermination(7L);
+
+        assertEquals("TERMINATING", result.getTaskStatus());
+        assertEquals(1, activeStep.getVariableSpace().path("_workflowEvents").size());
+        assertEquals("TASK_LIFECYCLE_CHANGED",
+                activeStep.getVariableSpace().path("_workflowEvents").get(0).path("eventType").asText());
+        assertEquals("TERMINATING",
+                activeStep.getVariableSpace().path("_workflowEvents").get(0).path("payload").path("afterState").asText());
+        verify(stepMapper).updateById(activeStep);
     }
 
     @Test

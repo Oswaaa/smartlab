@@ -146,21 +146,27 @@ public class WorkflowStructureWalker {
                 }
             } else if (WorkflowNodeType.SUBFLOW_NODE.name().equals(nodeType)) {
                 long subFlowId = node.path("subFlowModelId").asLong(0);
+                String subFlowClass = node.path("subFlowModelClass").asText("").trim();
                 if (subFlowId <= 0) {
-                    session.fail(issue("SIM_FAILED", String.valueOf(nodeIdRef),
-                            compiled.nodeName(nodeIdRef) + ": SUBFLOW_NODE缺少subFlowModelId",
-                            "为子流程节点指定已保存的子流程"));
-                }
-                if (!subflowStack.add(subFlowId)) {
-                    session.fail(issue("SIM_CYCLE", String.valueOf(nodeIdRef),
-                            compiled.nodeName(nodeIdRef) + ": 子流程递归成环", "去掉子流程互相引用后重试"));
-                }
-                try {
-                    session.subflowNames.add(compiled.nodeName(nodeIdRef));
-                    visitFlow(subFlowId, session, subflowStack);
-                } finally {
-                    session.subflowNames.remove(session.subflowNames.size() - 1);
-                    subflowStack.remove(subFlowId);
+                    if (!subFlowClass.isEmpty()) {
+                        // Dynamic subflow slot bound at task creation; skip descending during static walk.
+                    } else {
+                        session.fail(issue("SIM_FAILED", String.valueOf(nodeIdRef),
+                                compiled.nodeName(nodeIdRef) + ": SUBFLOW_NODE缺少subFlowModelId",
+                                "为子流程节点指定已保存的子流程或子流程类别"));
+                    }
+                } else {
+                    if (!subflowStack.add(subFlowId)) {
+                        session.fail(issue("SIM_CYCLE", String.valueOf(nodeIdRef),
+                                compiled.nodeName(nodeIdRef) + ": 子流程递归成环", "去掉子流程互相引用后重试"));
+                    }
+                    try {
+                        session.subflowNames.add(compiled.nodeName(nodeIdRef));
+                        visitFlow(subFlowId, session, subflowStack);
+                    } finally {
+                        session.subflowNames.remove(session.subflowNames.size() - 1);
+                        subflowStack.remove(subFlowId);
+                    }
                 }
             }
             if (WorkflowNodeFunctionType.END.name().equals(node.path("functionType").asText())) {

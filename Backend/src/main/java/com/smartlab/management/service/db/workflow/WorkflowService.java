@@ -13,12 +13,17 @@ import com.smartlab.management.dto.workflow.WorkflowModelDocuments;
 import com.smartlab.management.entity.workflow.FlowModels;
 import com.smartlab.management.entity.workflow.FlowNode;
 import com.smartlab.management.entity.workflow.Task;
+import com.smartlab.management.entity.resource.device.DeviceInstanceKind;
+import com.smartlab.management.entity.resource.device.DeviceInstanceLifecycle;
+import com.smartlab.management.entity.resource.device.DeviceInstances;
 import com.smartlab.management.entity.resource.device.DeviceModels;
+import com.smartlab.management.mapper.resource.device.DeviceInstancesMapper;
 import com.smartlab.management.mapper.workflow.FlowModelsMapper;
 import com.smartlab.management.mapper.workflow.FlowNodeMapper;
 import com.smartlab.management.mapper.workflow.TaskMapper;
 import com.smartlab.management.service.db.common.ManagementCrudService;
 import com.smartlab.management.service.db.resource.device.DeviceModelService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,6 +32,7 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -41,6 +47,7 @@ public class WorkflowService extends ManagementCrudService<FlowModels> {
     private final TaskMapper taskMapper;
     private final WorkflowDefinitionCompiler compiler;
     private final DeviceModelService deviceModelService;
+    private DeviceInstancesMapper deviceInstancesMapper;
     private final ConcurrentHashMap<Long, CachedDefinition> definitionCache = new ConcurrentHashMap<>();
 
     public WorkflowService(FlowModelsMapper modelMapper, FlowNodeMapper nodeMapper,
@@ -52,6 +59,11 @@ public class WorkflowService extends ManagementCrudService<FlowModels> {
         this.taskMapper = taskMapper;
         this.compiler = compiler;
         this.deviceModelService = deviceModelService;
+    }
+
+    @Autowired(required = false)
+    public void setDeviceInstancesMapper(DeviceInstancesMapper deviceInstancesMapper) {
+        this.deviceInstancesMapper = deviceInstancesMapper;
     }
 
     @Override
@@ -188,7 +200,17 @@ public class WorkflowService extends ManagementCrudService<FlowModels> {
     @Transactional(rollbackFor = Exception.class)
     public com.smartlab.management.dto.workflow.WorkflowPreparationResponse publish(WorkflowModelDocument document) {
         PublishEvaluation evaluation = evaluateForPublish(document);
-        if (evaluation.executable()) return persistPrepared(evaluation.prepared(), "ACTIVE", true);
+        if (evaluation.executable()) {
+            com.smartlab.management.dto.workflow.WorkflowPreparationResponse response =
+                    persistPrepared(evaluation.prepared(), "ACTIVE", true);
+            WorkflowDetailResponse published = response.definition();
+            if (published != null && published.getId() != null && published.getPredecessorId() != null) {
+                Map<Long, Long> idRemap = new LinkedHashMap<>();
+                idRemap.put(published.getPredecessorId(), published.getId());
+                propagatePublishedVersion(published.getPredecessorId(), published.getId(), idRemap, new HashSet<>());
+            }
+            return response;
+        }
         if (evaluation.forkingActive()) return persistPrepared(evaluation.prepared(), "DRAFT", false);
         return new com.smartlab.management.dto.workflow.WorkflowPreparationResponse(
                 toDetailResponse(evaluation.prepared().normalized()), evaluation.prepared().issues(), false, false);
@@ -197,7 +219,9 @@ public class WorkflowService extends ManagementCrudService<FlowModels> {
     private PublishEvaluation evaluateForPublish(WorkflowModelDocument document) {
         WorkflowModelDocument sanitized = WorkflowModelDocuments.sanitizeDocument(document);
         FlowModels existing = sanitized.flowModelId() == null ? null : modelMapper.selectById(sanitized.flowModelId());
-        boolean forkingActive = existing != null && "ACTIVE".equalsIgnoreCase(existing.getStatus());
+        boolean forkingActive = existing != null
+                && "ACTIVE".equalsIgnoreCase(existing.getStatus())
+                && !canEditActiveInPlace(existing.getId());
         com.smartlab.engine.workflow.WorkflowPreparation prepared = compiler.prepare(sanitized, com.smartlab.engine.workflow.WorkflowPreparation.Mode.PUBLISH);
         List<com.smartlab.management.dto.workflow.WorkflowIssue> issues = new ArrayList<>(prepared.issues());
         boolean executable = prepared.executable();
@@ -223,7 +247,8 @@ public class WorkflowService extends ManagementCrudService<FlowModels> {
         Long documentId = normalized.flowModelId();
         FlowModels existing = documentId == null ? null : modelMapper.selectById(documentId);
         if (documentId != null && existing == null) throw new IllegalArgumentException("流程模型不存在: " + documentId);
-        boolean successor = existing != null && "ACTIVE".equalsIgnoreCase(existing.getStatus());
+        boolean isActiveExisting = existing != null && "ACTIVE".equalsIgnoreCase(existing.getStatus());
+        boolean successor = isActiveExisting && !canEditActiveInPlace(existing.getId());
         if (successor) {
             FlowModels existingSuccessor = successorOf(existing.getId());
             if (existingSuccessor != null) throw new WorkflowSuccessorExistsException(existing, existingSuccessor);
@@ -235,7 +260,10 @@ public class WorkflowService extends ManagementCrudService<FlowModels> {
         }
         String flowModelName = normalized.flowModelName();
         model.setFlowName(flowModelName == null ? "" : flowModelName.trim());
-        if (normalized.descriptionText() != null || model.getId() == null) model.setDescription(normalized.descriptionText());
+        if (normalized.descriptionText() != null || normalized.flowModelClass() != null || model.getId() == null) {
+            model.setDescription(WorkflowModelDocuments.encodeStoredDescription(
+                    normalized.flowModelClass(), normalized.descriptionText()));
+        }
         if (model.getVersion() == null) model.setVersion(1);
         model.setStatus(status);
         model.setInterfaceConnection(nonNullArray(normalized.getInterfaceConnections()));
@@ -332,7 +360,10 @@ public class WorkflowService extends ManagementCrudService<FlowModels> {
         if (model == null) model = new FlowModels();
         String flowModelName = sanitized.flowModelName();
         model.setFlowName(flowModelName == null ? "" : flowModelName.trim());
-        if (sanitized.descriptionText() != null || model.getId() == null) model.setDescription(sanitized.descriptionText());
+        if (sanitized.descriptionText() != null || sanitized.flowModelClass() != null || model.getId() == null) {
+            model.setDescription(WorkflowModelDocuments.encodeStoredDescription(
+                    sanitized.flowModelClass(), sanitized.descriptionText()));
+        }
         if (model.getVersion() == null) model.setVersion(1);
         if (model.getStatus() == null) model.setStatus("DRAFT");
         model.setInterfaceConnection(nonNullArray(sanitized.getInterfaceConnections()));
@@ -372,7 +403,14 @@ public class WorkflowService extends ManagementCrudService<FlowModels> {
                                            WorkflowDefinitionCompiler.CompiledWorkflow compiled) {
         for (JsonNode node : compiled.nodes().values()) {
             if (!"SUBFLOW_NODE".equals(node.path("nodeType").asText())) continue;
-            long subFlowId = node.path("subFlowModelId").asLong();
+            long subFlowId = node.path("subFlowModelId").asLong(0);
+            String subFlowClass = node.path("subFlowModelClass").asText("").trim();
+            if (subFlowId <= 0) {
+                if (subFlowClass.isBlank()) {
+                    throw new IllegalArgumentException("子流程节点必须指定固定子流程或子流程类别");
+                }
+                continue;
+            }
             FlowModels subflow = modelMapper.selectById(subFlowId);
             if (subflow == null) throw new IllegalArgumentException("子流程模型不存在: " + subFlowId);
             String status = subflow.getStatus() == null ? "" : subflow.getStatus().trim();
@@ -398,6 +436,7 @@ public class WorkflowService extends ManagementCrudService<FlowModels> {
             DeviceModels model = modelId > 0 ? deviceModelService.getById(String.valueOf(modelId)) : null;
             if (model == null) throw configurationError(nodeName, "deviceModelId", "设备模型不存在: " + modelId);
             modelsById.put(modelId, model);
+            validateFixedDeviceInstance(nodeName, modelId, node.get("deviceInstanceId"));
 
             JsonNode capabilityNode = node.path("capability");
             String capabilityName = capabilityNode.path("capabilityName").asText("");
@@ -410,6 +449,28 @@ public class WorkflowService extends ManagementCrudService<FlowModels> {
             validateStateMappings(nodeName, node.path("internalVariables"), model.getOpState());
         }
         validateDeviceInterfaceConnections(request.getInterfaceConnections(), modelsById);
+    }
+
+    private void validateFixedDeviceInstance(String nodeName, long modelId, JsonNode instanceIdNode) {
+        if (instanceIdNode == null || instanceIdNode.isNull()) return;
+        if (!instanceIdNode.isIntegralNumber() || instanceIdNode.asLong(0) <= 0) {
+            throw configurationError(nodeName, "deviceInstanceId", "设备实例ID必须是正整数");
+        }
+        if (deviceInstancesMapper == null) return;
+        long instanceId = instanceIdNode.asLong();
+        DeviceInstances instance = deviceInstancesMapper.selectById(instanceId);
+        if (instance == null) {
+            throw configurationError(nodeName, "deviceInstanceId", "设备实例不存在: " + instanceId);
+        }
+        if (!Long.valueOf(modelId).equals(instance.getDeviceModelId())) {
+            throw configurationError(nodeName, "deviceInstanceId", "设备实例与当前设备模型不匹配: " + instanceId);
+        }
+        if (DeviceInstanceKind.VIRTUAL.equals(DeviceInstanceKind.normalize(instance.getInstanceKind()))) {
+            throw configurationError(nodeName, "deviceInstanceId", "流程不能直接绑定虚拟设备实例: " + instanceId);
+        }
+        if (!DeviceInstanceLifecycle.isUsable(instance)) {
+            throw configurationError(nodeName, "deviceInstanceId", "设备实例不可用或已停用: " + instanceId);
+        }
     }
 
     private void validateDeviceInterfaceConnections(JsonNode connections, Map<Long, DeviceModels> modelsById) {
@@ -560,6 +621,157 @@ public class WorkflowService extends ManagementCrudService<FlowModels> {
         return new IllegalArgumentException("节点" + nodeName + "." + path + ": " + reason);
     }
 
+    private boolean canEditActiveInPlace(long flowModelId) {
+        if (successorOf(flowModelId) != null) return false;
+        if (hasParentFlowReference(flowModelId)) return false;
+        return !hasTaskSnapshotReference(flowModelId);
+    }
+
+    private boolean hasParentFlowReference(long flowModelId) {
+        Long count = nodeMapper.selectCount(Wrappers.<FlowNode>lambdaQuery().eq(FlowNode::getSubFlowModelId, flowModelId));
+        return count != null && count > 0;
+    }
+
+    private void propagatePublishedVersion(long oldFlowId, long newFlowId, Map<Long, Long> idRemap, Set<Long> visited) {
+        if (!visited.add(oldFlowId)) return;
+        syncPendingTasks(oldFlowId, newFlowId, idRemap);
+
+        List<FlowNode> referencingNodes = nodeMapper.selectList(
+                Wrappers.<FlowNode>lambdaQuery().eq(FlowNode::getSubFlowModelId, oldFlowId));
+        if (referencingNodes == null || referencingNodes.isEmpty()) return;
+
+        Set<Long> parentFlowIds = new LinkedHashSet<>();
+        for (FlowNode refNode : referencingNodes) {
+            if (refNode.getFlowModelId() != null) parentFlowIds.add(refNode.getFlowModelId());
+        }
+        for (Long parentId : parentFlowIds) {
+            if (parentId == null || parentId == oldFlowId || parentId == newFlowId) continue;
+            FlowModels parent = modelMapper.selectById(parentId);
+            if (parent == null) continue;
+            // Only cascade to the latest version in a parent's chain; historical versions stay immutable.
+            if (successorOf(parentId) != null) continue;
+
+            List<FlowNode> parentNodes = nodes(parentId);
+            boolean isDraft = !"ACTIVE".equalsIgnoreCase(parent.getStatus());
+            if (isDraft || canEditActiveInPlace(parentId)) {
+                for (FlowNode node : parentNodes) {
+                    if (Long.valueOf(oldFlowId).equals(node.getSubFlowModelId())) {
+                        node.setSubFlowModelId(newFlowId);
+                        ObjectNode cap = (ObjectNode) nonNullObject(node.getCapability());
+                        cap.put("subFlowModelId", newFlowId);
+                        node.setCapability(cap);
+                        nodeMapper.updateById(node);
+                    }
+                }
+                evictDefinition(parentId);
+                if (!isDraft) {
+                    validateCascadedParent(parentId);
+                }
+            } else {
+                FlowModels nextParent = new FlowModels();
+                nextParent.setFlowName(parent.getFlowName());
+                nextParent.setDescription(parent.getDescription());
+                nextParent.setPredecessorId(parent.getId());
+                nextParent.setVersion((parent.getVersion() == null ? 1 : parent.getVersion()) + 1);
+                nextParent.setStatus("ACTIVE");
+                nextParent.setNodes(nonNullArray(parent.getNodes()));
+                nextParent.setInterfaceConnection(nonNullArray(parent.getInterfaceConnection()));
+                nextParent.setPortConnection(nonNullArray(parent.getPortConnection()));
+                nextParent.setCreatorId(parent.getCreatorId());
+                nextParent.setCreateTime(OffsetDateTime.now());
+                modelMapper.insert(nextParent);
+
+                Long nextParentId = nextParent.getId();
+                for (FlowNode node : parentNodes) {
+                    FlowNode clone = new FlowNode();
+                    clone.setFlowModelId(nextParentId);
+                    clone.setNodeIdRef(node.getNodeIdRef());
+                    clone.setNodeType(node.getNodeType());
+                    clone.setDeviceModelId(node.getDeviceModelId());
+                    ObjectNode cap = (ObjectNode) nonNullObject(node.getCapability());
+                    if (Long.valueOf(oldFlowId).equals(node.getSubFlowModelId())) {
+                        clone.setSubFlowModelId(newFlowId);
+                        cap.put("subFlowModelId", newFlowId);
+                    } else {
+                        clone.setSubFlowModelId(node.getSubFlowModelId());
+                    }
+                    clone.setCapability(cap);
+                    clone.setInVariables(nonNullArray(node.getInVariables()));
+                    clone.setLifecycle(nonNullObject(node.getLifecycle()));
+                    clone.setInterfaces(nonNullArray(node.getInterfaces()));
+                    clone.setPorts(nonNullArray(node.getPorts()));
+                    clone.setActions(nonNullArray(node.getActions()));
+                    clone.setCreateTime(OffsetDateTime.now());
+                    nodeMapper.insert(clone);
+                }
+                evictDefinition(parent.getId());
+                evictDefinition(nextParentId);
+                validateCascadedParent(nextParentId);
+
+                Map<Long, Long> nextRemap = new LinkedHashMap<>(idRemap);
+                nextRemap.put(parent.getId(), nextParentId);
+                propagatePublishedVersion(parent.getId(), nextParentId, nextRemap, visited);
+            }
+        }
+    }
+
+    private void validateCascadedParent(Long parentId) {
+        WorkflowDetailResponse detail = getDefinition(parentId);
+        if (detail == null) return;
+        WorkflowModelDocument doc = WorkflowModelDocuments.toDocument(detail);
+        WorkflowDefinitionCompiler.CompiledWorkflow compiled = compiler.compile(doc);
+        validateDeviceConfiguration(doc);
+        validateSubFlowReferences(doc, compiled);
+    }
+
+    private void syncPendingTasks(long oldFlowId, long newFlowId, Map<Long, Long> flowIdRemap) {
+        List<Task> pendingTasks = taskMapper.selectList(Wrappers.<Task>lambdaQuery()
+                .eq(Task::getFlowModelId, oldFlowId)
+                .eq(Task::getTaskStatus, "PENDING"));
+        if (pendingTasks == null || pendingTasks.isEmpty()) return;
+        for (Task task : pendingTasks) {
+            task.setFlowModelId(newFlowId);
+            JsonNode resourceMap = task.getResourceMap();
+            if (resourceMap != null && resourceMap.isObject() && resourceMap.path("deviceBindings").isObject()) {
+                ObjectNode updatedMap = resourceMap.deepCopy();
+                ObjectNode oldBindings = (ObjectNode) updatedMap.path("deviceBindings");
+                ObjectNode newBindings = JsonNodeSupport.objectNode();
+                oldBindings.fields().forEachRemaining(entry -> {
+                    String remappedKey = remapSlotId(entry.getKey(), flowIdRemap);
+                    newBindings.set(remappedKey, entry.getValue().deepCopy());
+                });
+                updatedMap.set("deviceBindings", newBindings);
+                task.setResourceMap(updatedMap);
+            }
+            taskMapper.updateById(task);
+        }
+    }
+
+    private String remapSlotId(String slotId, Map<Long, Long> flowIdRemap) {
+        if (slotId == null || slotId.isBlank() || flowIdRemap == null || flowIdRemap.isEmpty()) return slotId;
+        String[] segments = slotId.split("/");
+        StringBuilder builder = new StringBuilder();
+        for (int i = 0; i < segments.length; i++) {
+            if (i > 0) builder.append('/');
+            String seg = segments[i];
+            int colon = seg.indexOf(':');
+            if (colon > 0) {
+                try {
+                    long flowId = Long.parseLong(seg.substring(0, colon));
+                    Long mapped = flowIdRemap.get(flowId);
+                    if (mapped != null) {
+                        builder.append(mapped).append(seg.substring(colon));
+                        continue;
+                    }
+                } catch (NumberFormatException ignored) {
+                    // keep segment as-is
+                }
+            }
+            builder.append(seg);
+        }
+        return builder.toString();
+    }
+
     private boolean hasTaskSnapshotReference(long targetFlowModelId) {
         List<Task> tasks = taskMapper.selectList(Wrappers.<Task>query().select("flow_model_id"));
         if (tasks == null) return false;
@@ -584,16 +796,26 @@ public class WorkflowService extends ManagementCrudService<FlowModels> {
         entity.setNodeIdRef(node.path("nodeIdRef").asLong());
         String nodeType = node.path("nodeType").asText();
         entity.setNodeType(nodeType);
-        if (node.hasNonNull("subFlowModelId")) entity.setSubFlowModelId(node.path("subFlowModelId").asLong());
+        if (node.hasNonNull("subFlowModelId") && node.path("subFlowModelId").asLong(0) > 0) {
+            entity.setSubFlowModelId(node.path("subFlowModelId").asLong());
+        }
         ObjectNode capability = JsonNodeSupport.objectNode();
         if ("DEV_NODE".equals(nodeType)) {
             entity.setDeviceModelId(node.path("deviceModelId").asLong());
             capability.setAll((ObjectNode) nonNullObject(node.path("capability")));
+            if (node.hasNonNull("deviceInstanceId") && node.path("deviceInstanceId").asLong(0) > 0) {
+                capability.put("deviceInstanceId", node.path("deviceInstanceId").asLong());
+            } else {
+                capability.remove("deviceInstanceId");
+            }
         } else if ("FUNC_NODE".equals(nodeType)) {
             capability.put("functionType", node.path("functionType").asText());
             if (node.has("expression")) capability.put("expression", node.path("expression").asText());
         } else if ("SUBFLOW_NODE".equals(nodeType)) {
-            capability.put("subFlowModelId", node.path("subFlowModelId").asLong());
+            long subFlowId = node.path("subFlowModelId").asLong(0);
+            if (subFlowId > 0) capability.put("subFlowModelId", subFlowId);
+            String subFlowClass = node.path("subFlowModelClass").asText("").trim();
+            if (!subFlowClass.isEmpty()) capability.put("subFlowModelClass", subFlowClass);
             capability.put("subFlowModelDescription", node.path("subFlowModelDescription").asText(""));
         }
         entity.setCapability(capability);
@@ -612,7 +834,12 @@ public class WorkflowService extends ManagementCrudService<FlowModels> {
         definition.put("nodeType", node.getNodeType());
         if ("DEV_NODE".equals(node.getNodeType())) {
             definition.put("deviceModelId", node.getDeviceModelId());
-            definition.set("capability", nonNullObject(node.getCapability()));
+            ObjectNode cap = (ObjectNode) nonNullObject(node.getCapability()).deepCopy();
+            if (cap.hasNonNull("deviceInstanceId") && cap.path("deviceInstanceId").asLong(0) > 0) {
+                definition.put("deviceInstanceId", cap.path("deviceInstanceId").asLong());
+                cap.remove("deviceInstanceId");
+            }
+            definition.set("capability", cap);
         } else if ("FUNC_NODE".equals(node.getNodeType())) {
             definition.put("functionType", node.getCapability().path("functionType").asText());
             if (node.getCapability().has("expression")) definition.put("expression", node.getCapability().path("expression").asText());
@@ -620,8 +847,23 @@ public class WorkflowService extends ManagementCrudService<FlowModels> {
             JsonNode capability = nonNullObject(node.getCapability());
             long subFlowModelId = capability.path("subFlowModelId").asLong(
                     node.getSubFlowModelId() == null ? 0 : node.getSubFlowModelId());
-            definition.put("subFlowModelId", subFlowModelId);
+            if (subFlowModelId > 0) {
+                definition.put("subFlowModelId", subFlowModelId);
+            } else {
+                definition.putNull("subFlowModelId");
+            }
+            String subFlowClass = capability.path("subFlowModelClass").asText("").trim();
+            if (!subFlowClass.isEmpty()) definition.put("subFlowModelClass", subFlowClass);
             definition.put("subFlowModelDescription", capability.path("subFlowModelDescription").asText(""));
+            if (subFlowModelId > 0) {
+                FlowModels subModel = modelMapper.selectById(subFlowModelId);
+                if (subModel != null) {
+                    if (subModel.getFlowName() != null) definition.put("subFlowModelName", subModel.getFlowName());
+                    definition.put("subFlowModelVersion", subModel.getVersion() == null ? 1 : subModel.getVersion());
+                    String modelClass = WorkflowModelDocuments.decodeFlowModelClass(subModel.getDescription());
+                    if (subFlowClass.isEmpty() && modelClass != null) definition.put("subFlowModelClass", modelClass);
+                }
+            }
         }
         definition.set("internalVariables", nonNullArray(node.getInVariables()));
         definition.set("lifecycle", nonNullObject(node.getLifecycle()));
@@ -657,7 +899,8 @@ public class WorkflowService extends ManagementCrudService<FlowModels> {
         WorkflowDetailResponse response = new WorkflowDetailResponse();
         response.setId(model.getId());
         response.setName(model.getFlowName());
-        response.setDescription(model.getDescription());
+        response.setFlowModelClass(WorkflowModelDocuments.decodeFlowModelClass(model.getDescription()));
+        response.setDescription(WorkflowModelDocuments.decodePlainDescription(model.getDescription()));
         response.setVersion(model.getVersion());
         response.setStatus(model.getStatus());
         response.setPredecessorId(model.getPredecessorId());

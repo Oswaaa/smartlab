@@ -1,7 +1,63 @@
+export function latestWorkflowVersions(workflows = []) {
+  if (!Array.isArray(workflows) || !workflows.length) return []
+  const supersededIds = new Set()
+  for (const item of workflows) {
+    const predId = Number(item?.predecessorId)
+    if (Number.isInteger(predId) && predId > 0) supersededIds.add(predId)
+  }
+  return workflows.filter(item => !supersededIds.has(Number(item?.id)))
+}
+
+export function workflowVersionHistory(workflows = [], currentId = null) {
+  if (!Array.isArray(workflows) || !workflows.length || currentId == null) return []
+  const byId = new Map()
+  const childrenByPred = new Map()
+  for (const item of workflows) {
+    const id = Number(item?.id)
+    if (!Number.isInteger(id) || id <= 0) continue
+    byId.set(id, item)
+    const predId = Number(item?.predecessorId)
+    if (Number.isInteger(predId) && predId > 0) {
+      if (!childrenByPred.has(predId)) childrenByPred.set(predId, [])
+      childrenByPred.get(predId).push(item)
+    }
+  }
+  const start = byId.get(Number(currentId))
+  if (!start) return []
+
+  // Walk backwards to root
+  let root = start
+  const seenBack = new Set([Number(root.id)])
+  while (root.predecessorId != null) {
+    const pred = byId.get(Number(root.predecessorId))
+    if (!pred || seenBack.has(Number(pred.id))) break
+    seenBack.add(Number(pred.id))
+    root = pred
+  }
+
+  // BFS/walk forwards from root to collect full lineage
+  const lineage = []
+  const queue = [root]
+  const seen = new Set()
+  while (queue.length) {
+    const node = queue.shift()
+    const id = Number(node.id)
+    if (seen.has(id)) continue
+    seen.add(id)
+    lineage.push(node)
+    const children = childrenByPred.get(id) || []
+    for (const child of children) queue.push(child)
+  }
+
+  // Sort newest first (highest version, then highest id)
+  return lineage.sort((a, b) => (Number(b.version || 0) - Number(a.version || 0)) || (Number(b.id) - Number(a.id)))
+}
+
 export function workflowLibraryGroups(workflows = []) {
+  const latest = latestWorkflowVersions(workflows)
   return [
-    { key: 'active', label: '已启用流程', children: workflows.filter(item => isActiveWorkflow(item)) },
-    { key: 'draft', label: '草稿流程', children: workflows.filter(item => !isActiveWorkflow(item)) },
+    { key: 'active', label: '已启用流程', children: latest.filter(item => isActiveWorkflow(item)) },
+    { key: 'draft', label: '草稿流程', children: latest.filter(item => !isActiveWorkflow(item)) },
   ]
 }
 

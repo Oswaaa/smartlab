@@ -68,6 +68,7 @@
                   v-if="graphReady"
                   :key="currentGroup?.groupKey || 'root'"
                   class="graph-canvas"
+                  :task="task"
                   :workflow="layerWorkflow"
                   :steps="steps"
                   :parent-step-id="parentStepId"
@@ -111,17 +112,26 @@
 
           <el-tab-pane label="设备绑定" name="bindings">
             <div class="table-tab">
-              <el-table :data="bindings" size="small" stripe border class="resource-table" empty-text="该任务没有设备实例绑定">
-                <el-table-column label="流程节点" min-width="160">
-                  <template #default="{ row }">
-                    <button class="btn-link" type="button" @click="jumpToRuntimeNode(row)">{{ row.nodeName || '-' }}</button>
-                  </template>
-                </el-table-column>
+              <el-table :data="groupedDeviceBindings" size="small" stripe border class="resource-table" empty-text="该任务没有设备实例绑定">
                 <el-table-column label="设备模型" min-width="140" show-overflow-tooltip>
                   <template #default="{ row }">{{ row.deviceModelName || row.deviceModelId || '-' }}</template>
                 </el-table-column>
-                <el-table-column label="绑定设备" min-width="160" show-overflow-tooltip>
-                  <template #default="{ row }">{{ row.instanceName || row.deviceInstanceName || row.deviceInstanceId || '待绑定' }}</template>
+                <el-table-column label="设备实例" min-width="150" show-overflow-tooltip>
+                  <template #default="{ row }">{{ row.instanceName || row.deviceInstanceId || '待绑定' }}</template>
+                </el-table-column>
+                <el-table-column label="关联节点" min-width="260">
+                  <template #default="{ row }">
+                    <div class="binding-node-list">
+                      <button
+                        v-for="(item, idx) in row.nodes"
+                        :key="item.slotId || item.bindingKey || `${item.nodeName}-${idx}`"
+                        class="binding-node-chip"
+                        type="button"
+                        :title="item.occurrencePath || item.nodeName || '-'"
+                        @click="jumpToRuntimeNode(item)"
+                      >{{ item.nodeName || '-' }}</button>
+                    </div>
+                  </template>
                 </el-table-column>
                 <el-table-column label="操作" width="280" fixed="right">
                   <template #default="{ row }">
@@ -129,7 +139,7 @@
                     <router-link
                       v-if="row.deviceInstanceId"
                       class="datacenter-link"
-                    :to="datacenterLink(row)"
+                      :to="datacenterLink(row)"
                     >前往数据中心查看历史数据 ➔</router-link>
                   </template>
                 </el-table-column>
@@ -197,6 +207,9 @@
       <TaskStepDetail
         :step="selectedStep"
         :node="stepDetailNode"
+        :task="task"
+        :models="models"
+        :bindings="bindings"
         :can-enter-subflow="Boolean(stepDetailNode?.childGroupKey)"
         @enter-subflow="enterSubflow(stepDetailNode)"
       />
@@ -212,6 +225,7 @@ import { ElMessage } from 'element-plus'
 import { workflowModelDisplayName } from '../../../../utils/workflowAuthoring.js'
 import { formatLogDateTime } from '../../../../utils/formatLogTime.js'
 import {
+  groupBindingsByDeviceInstance,
   groupBusinessExecutionEvents,
   matchLayerStep,
   runtimeGroupTrail,
@@ -298,6 +312,7 @@ const currentNodeDisplay = computed(() => {
   if (refId == null) return '-'
   return workflowNodeNameByIdRef(props.workflow, refId) || `#${refId}`
 })
+const groupedDeviceBindings = computed(() => groupBindingsByDeviceInstance(props.bindings))
 const constraintRows = computed(() => {
   const globalRows = (props.constraints?.globalConstraints || []).map((rule: Item) => ({
     ...rule,
@@ -606,6 +621,27 @@ function copyTaskId() {
 }
 .datacenter-link:hover { text-decoration: underline; }
 .muted-action { color: var(--sl-text-disabled, #94a3b8); font-size: 12px; }
+.binding-node-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.binding-node-chip {
+  padding: 2px 8px;
+  border: 1px solid var(--sl-primary-border, #bfdbfe);
+  border-radius: 4px;
+  background: var(--sl-primary-light, #eff6ff);
+  color: var(--sl-primary, #2563eb);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.binding-node-chip:hover {
+  background: #dbeafe;
+  border-color: #93c5fd;
+}
 
 .drawer-footer-bar {
   padding: 10px 16px; background: #ffffff; border-top: 1px solid var(--sl-border-base, #e2e8f0);

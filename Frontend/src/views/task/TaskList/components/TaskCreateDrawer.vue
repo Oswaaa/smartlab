@@ -21,22 +21,15 @@
               <div class="section-card-title">
                 <span class="sec-idx-badge">01</span>
                 <span class="sec-title-text">基础配置</span>
-                <span class="sec-desc-text">定义任务名称并绑定已发布启用的可执行流程</span>
+                <span class="sec-desc-text">先选择已发布启用的关联流程，再填写任务名称</span>
               </div>
             </div>
             <div class="section-card-body padded">
               <div class="field-grid-2col">
-                <el-form-item label="任务名称" prop="taskName" class="form-item-compact">
-                  <el-input
-                    :model-value="form.taskName"
-                    placeholder="例如：批次 PCR 扩增"
-                    class="form-control-28"
-                    @update:model-value="emit('update:taskName', $event)"
-                  />
-                </el-form-item>
                 <el-form-item label="关联流程" prop="flowModelId" class="form-item-compact">
                   <el-select
                     :model-value="form.flowModelId"
+                    filterable
                     placeholder="选择已发布、可执行流程"
                     v-loading="loadingWorkflows"
                     class="form-control-28"
@@ -50,23 +43,36 @@
                     />
                   </el-select>
                 </el-form-item>
+                <el-form-item label="任务名称" prop="taskName" class="form-item-compact">
+                  <el-input
+                    :model-value="form.taskName"
+                    placeholder="例如：批次 PCR 扩增"
+                    class="form-control-28"
+                    @update:model-value="emit('update:taskName', $event)"
+                  />
+                </el-form-item>
               </div>
             </div>
           </section>
 
           <!-- 章节 02：流程与设备绑定 -->
-          <section class="card-section-block">
+          <section ref="bindingSectionRef" class="card-section-block">
             <div class="section-card-head">
               <div class="section-card-title">
                 <span class="sec-idx-badge">02</span>
-                <span class="sec-title-text">流程与设备绑定</span>
-                <span class="sec-desc-text">流程图与设计器一致；点选设备节点后在右侧分配实例并填写参数</span>
+                <span class="sec-title-text">设备实例绑定</span>
+                <span class="sec-desc-text">点击流程图中的设备节点，在弹出抽屉中绑定实例并填写参数</span>
               </div>
             </div>
             <div class="section-card-body">
               <TaskResourceBindingCanvas
+                v-if="form.flowModelId"
+                ref="bindingCanvasRef"
                 :canvas-ready="canvasReady"
                 :requirements="requirements"
+                :subflow-requirements="subflowRequirements"
+                :subflow-bindings="form.subflowBindings || {}"
+                :workflows="workflows"
                 :groups="groups"
                 :errors="errors"
                 :model-value="form.resourceBindings"
@@ -75,7 +81,12 @@
                 :models="models"
                 @update:model-value="emit('update:resourceBindings', $event)"
                 @update:parameter-bindings="emit('update:parameterBindings', $event)"
+                @update:subflow-bindings="emit('update:subflowBindings', $event)"
               />
+              <div v-else class="flow-unselected-empty">
+                <span class="empty-title">尚未选择关联流程</span>
+                <span class="empty-desc">请先在上方「基础配置」中选择关联流程，加载流程图后点击设备节点完成实例绑定与参数配置。</span>
+              </div>
             </div>
           </section>
 
@@ -95,6 +106,7 @@
               :result="preflightResult"
               :loading="preflighting"
               @retry="emit('preflight')"
+              @locate-slot="locateBindingSlot"
             />
           </section>
         </el-form>
@@ -104,11 +116,17 @@
     <!-- 抽屉底部操作条 (与系统规范严格对齐) -->
     <template #footer>
       <div class="drawer-footer">
-        <span v-if="missingBindingCount" class="footer-hint warning">
+        <span v-if="missingSubflowCount" class="footer-hint warning">
+          ● 还有 {{ missingSubflowCount }} 个动态子流程未选择
+          <button class="btn-link footer-locate-btn" type="button" @click="locateNextUnboundSubflowNode">去定位</button>
+        </span>
+        <span v-else-if="missingBindingCount" class="footer-hint warning">
           ● 还有 {{ missingBindingCount }} 个设备未完成实例绑定
+          <button class="btn-link footer-locate-btn" type="button" @click="locateNextUnboundNode">去定位</button>
         </span>
         <span v-else-if="missingParameterCount" class="footer-hint warning">
           ● 还有 {{ missingParameterCount }} 个能力参数未填写
+          <button class="btn-link footer-locate-btn" type="button" @click="locateNextMissingParamNode">去定位</button>
         </span>
         <span v-else-if="canSubmit" class="footer-hint ready">
           ● 所有前置条件已就绪
@@ -130,7 +148,7 @@
 import { computed, ref } from 'vue'
 import type { FormInstance, FormRules } from 'element-plus'
 import { workflowModelDisplayName } from '../../../../utils/workflowAuthoring.js'
-import { missingHoleCount } from '../../../../utils/taskResourceBindings.js'
+import { effectiveDeviceInstanceId, missingHoleCount } from '../../../../utils/taskResourceBindings.js'
 import TaskConstraintPanel from './TaskConstraintPanel.vue'
 import TaskPreflightPanel from './TaskPreflightPanel.vue'
 import TaskResourceBindingCanvas from './TaskResourceBindingCanvas.vue'
@@ -142,6 +160,7 @@ const props = withDefaults(defineProps<{
   workflows?: Item[]
   loadingWorkflows?: boolean
   requirements?: Item[]
+  subflowRequirements?: Item[]
   groups?: Item[]
   errors?: string[]
   instances?: Item[]
@@ -153,6 +172,7 @@ const props = withDefaults(defineProps<{
 }>(), {
   workflows: () => [],
   requirements: () => [],
+  subflowRequirements: () => [],
   groups: () => [],
   errors: () => [],
   instances: () => [],
@@ -168,6 +188,7 @@ const emit = defineEmits<{
   'update:flowModelId': [value: number | null]
   'update:resourceBindings': [value: Record<string, number | null>]
   'update:parameterBindings': [value: Record<string, Record<string, unknown>>]
+  'update:subflowBindings': [value: Record<string, number | null>]
   'edit-constraint': [index?: number]
   'remove-constraint': [index: number]
   preflight: []
@@ -175,14 +196,41 @@ const emit = defineEmits<{
 }>()
 
 const formRef = ref<FormInstance>()
+const bindingSectionRef = ref<HTMLElement | null>(null)
+const bindingCanvasRef = ref<InstanceType<typeof TaskResourceBindingCanvas> | null>(null)
+
+function scrollToBindingSection() {
+  bindingSectionRef.value?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+}
+
+function locateBindingSlot(slotId: string | number) {
+  bindingCanvasRef.value?.locateSlot(slotId)
+  scrollToBindingSection()
+}
+
+function locateNextUnboundNode() {
+  bindingCanvasRef.value?.locateNextUnbound()
+  scrollToBindingSection()
+}
+
+function locateNextMissingParamNode() {
+  bindingCanvasRef.value?.locateNextMissingParam()
+  scrollToBindingSection()
+}
+
+function locateNextUnboundSubflowNode() {
+  bindingCanvasRef.value?.locateNextUnboundSubflow()
+  scrollToBindingSection()
+}
 const rules: FormRules = {
   taskName: [{ required: true, message: '请输入任务名称', trigger: 'blur' }],
   flowModelId: [{ required: true, message: '请选择流程', trigger: 'change' }]
 }
 
-const missingBindingCount = computed(() => props.requirements.filter(requirement => !props.form.resourceBindings?.[requirement.slotId]).length)
+const missingSubflowCount = computed(() => props.subflowRequirements.filter(req => !req.fixedSubFlowModelId && !props.form.subflowBindings?.[req.slotId]).length)
+const missingBindingCount = computed(() => props.requirements.filter(requirement => !effectiveDeviceInstanceId(requirement, props.form.resourceBindings)).length)
 const missingParameterCount = computed(() => missingHoleCount(props.requirements, props.form.parameterBindings || {}))
-const canSubmit = computed(() => Boolean(props.form.taskName?.trim() && props.form.flowModelId && !missingBindingCount.value && !missingParameterCount.value && props.preflightResult?.ready))
+const canSubmit = computed(() => Boolean(props.form.taskName?.trim() && props.form.flowModelId && !missingSubflowCount.value && !missingBindingCount.value && !missingParameterCount.value && props.preflightResult?.ready))
 
 defineExpose({
   validate: () => formRef.value?.validate(),
@@ -270,6 +318,26 @@ defineExpose({
 }
 .section-card-body.padded {
   padding: 10px 14px;
+}
+.flow-unselected-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 112px;
+  padding: 20px 16px;
+  background: #f8fafc;
+  text-align: center;
+}
+.flow-unselected-empty .empty-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--sl-text-heading, #0f172a);
+}
+.flow-unselected-empty .empty-desc {
+  font-size: 11.5px;
+  color: var(--sl-text-secondary, #64748b);
 }
 
 /* 28px 标准表单控件与紧凑间距 */
@@ -370,5 +438,18 @@ defineExpose({
 .btn-primary-blue:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+.footer-locate-btn {
+  margin-left: 6px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--sl-primary, #2563eb);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.footer-locate-btn:hover {
+  text-decoration: underline;
 }
 </style>

@@ -11,5 +11,6 @@ public class WorkflowModelMetadata {
     private Long flowModelId;
     @NotBlank
     private String flowModelName;
+    private String flowModelClass;
     private String description;
 }

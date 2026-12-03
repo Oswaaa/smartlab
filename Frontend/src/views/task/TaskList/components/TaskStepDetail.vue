@@ -15,7 +15,22 @@
         <tbody>
           <tr v-for="row in nodeInfoRows" :key="row.label">
             <th>{{ row.label }}</th>
-            <td :class="{ mono: row.mono }">{{ row.value }}</td>
+            <td :class="{ mono: row.mono }">
+              <div v-if="row.kind === 'capability-params'" class="capability-param-list">
+                <div v-for="param in row.params" :key="param.name" class="capability-param-item">
+                  <span class="capability-param-name">{{ param.label }}</span>
+                  <span class="capability-param-val">
+                    <RuntimeStructuredValue
+                      v-if="param.hasValue && typeof param.value === 'object'"
+                      :value="param.value"
+                    />
+                    <span v-else class="mono">{{ param.displayValue }}</span>
+                  </span>
+                </div>
+                <span v-if="!row.params.length" class="muted-val">无参数</span>
+              </div>
+              <template v-else>{{ row.value }}</template>
+            </td>
           </tr>
         </tbody>
       </table>
@@ -88,13 +103,47 @@ import { computed } from 'vue'
 import InterfaceSnapshotPanel from './InterfaceSnapshotPanel.vue'
 import RuntimeStructuredValue from './RuntimeStructuredValue.vue'
 import { formatLogDateTime } from '../../../../utils/formatLogTime.js'
-import { normalizeInterfaceSnapshot, normalizePortSnapshot, triggerStatesOf, visibleVariableEntries } from '../../../../utils/workflowExecution.js'
+import { normalizeInterfaceSnapshot, normalizePortSnapshot, resolveRuntimeCapabilityDisplay, triggerStatesOf, visibleVariableEntries } from '../../../../utils/workflowExecution.js'
 import { nodeStatusLabel } from '../taskExecutionPresentation.js'
 type Item = Record<string, any>
-const props = defineProps<{ step?: Item | null, node?: Item | null, canEnterSubflow?: boolean }>()
+const props = withDefaults(defineProps<{
+  step?: Item | null
+  node?: Item | null
+  task?: Item | null
+  models?: Item[]
+  bindings?: Item[]
+  canEnterSubflow?: boolean
+}>(), {
+  step: null,
+  node: null,
+  task: null,
+  models: () => [],
+  bindings: () => [],
+  canEnterSubflow: false,
+})
 const emit = defineEmits<{ 'enter-subflow': [] }>()
 const variables = computed(() => visibleVariableEntries(props.step?.variableSpace, props.node))
 const triggerStates = computed(() => triggerStatesOf(props.step?.variableSpace))
+const matchedBinding = computed(() => {
+  const node = props.node
+  if (node?.nodeType !== 'DEV_NODE') return null
+  const list = props.bindings || []
+  return list.find(item => item.nodeName === node.name)
+    || list.find(item => item.slotId && node.slotId && String(item.slotId) === String(node.slotId))
+    || list.find(item => item.bindingKey && node.bindingKey && String(item.bindingKey) === String(node.bindingKey))
+    || null
+})
+const deviceCapabilities = computed(() => {
+  const node = props.node
+  if (node?.nodeType !== 'DEV_NODE') return []
+  return (props.models || []).find(model => Number(model.id ?? model.modelId) === Number(node.deviceModelId))?.capabilities || []
+})
+const capabilityDisplay = computed(() => resolveRuntimeCapabilityDisplay(props.node, {
+  capabilities: deviceCapabilities.value,
+  step: props.step,
+  binding: matchedBinding.value,
+  task: props.task,
+}))
 const interfaceCount = computed(() => {
   if (!props.step) return 0
   try {
@@ -131,16 +180,23 @@ const nodeInfoRows = computed(() => {
           : node.functionType === 'BRANCH'
             ? '分支节点'
             : '功能节点'
-  return [
+  const rows: Item[] = [
     { label: '节点名称', value: node.name || step?.nodeName || '-' },
     { label: '节点类型', value: typeLabel },
+  ]
+  if (capabilityDisplay.value) {
+    rows.push({ label: '执行操作', value: capabilityDisplay.value.title })
+    rows.push({ label: '操作参数', kind: 'capability-params', params: capabilityDisplay.value.parameters })
+  }
+  rows.push(
     { label: '运行状态', value: step ? nodeStatusLabel(step.nodeStatus) : '等待创建' },
     { label: '开始时间', value: step ? formatLogDateTime(step.startTime) : '-', mono: true },
     { label: '结束时间', value: step ? formatLogDateTime(step.endTime) : '-', mono: true },
     { label: '耗时', value: step?.durationMs == null ? '-' : `${step.durationMs} ms`, mono: true },
     { label: '步骤深度', value: String(step?.stepDepth ?? node.depth ?? 0) },
     { label: '步骤编号', value: step?.id == null ? '尚未创建' : `#${step.id}`, mono: true },
-  ]
+  )
+  return rows
 })
 </script>
 <style scoped>
@@ -190,6 +246,34 @@ const nodeInfoRows = computed(() => {
 }
 .detail-table td { color: var(--sl-text-heading, #0f172a); word-break: break-all; }
 .mono { font-family: var(--sl-font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace); }
+.capability-param-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.capability-param-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 8px;
+  border: 1px solid var(--sl-border-subtle, #e2e8f0);
+  border-radius: 4px;
+  background: #f8fafc;
+}
+.capability-param-name {
+  flex: none;
+  color: var(--sl-text-secondary, #475569);
+  font-size: 12px;
+}
+.capability-param-val {
+  min-width: 0;
+  color: var(--sl-primary, #1d4ed8);
+  font-weight: 600;
+  text-align: right;
+  word-break: break-all;
+}
+.muted-val { color: var(--sl-text-disabled, #94a3b8); }
 .port-group-title {
   margin: 0;
   padding: 6px 12px;

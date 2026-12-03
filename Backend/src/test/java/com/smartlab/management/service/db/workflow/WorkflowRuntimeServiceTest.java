@@ -270,6 +270,29 @@ class WorkflowRuntimeServiceTest {
     }
 
     @Test
+    void failStepPreservesCanonicalArrayInterfaceOutSnapshot() {
+        TaskStepMapper steps = mock(TaskStepMapper.class);
+        FlowNodeMapper nodes = mock(FlowNodeMapper.class);
+        WorkflowRuntimeService runtime = runtime(steps, nodes);
+        TaskStep step = stepWithId(20L, "RUNNING");
+        step.setFlowNodeId(5L);
+        step.setTaskId(9L);
+        ArrayNode existingOut = JsonNodeSupport.arrayNode();
+        existingOut.addObject().put("interfaceName", "Interface_state_out").put("signalName", "WF_EXECUTE_START");
+        step.setInterfaceOutSnapshot(existingOut);
+        FlowNode flowNode = new FlowNode();
+        flowNode.setId(5L);
+        when(steps.selectByIdForUpdate(20L)).thenReturn(step);
+        when(nodes.selectById(5L)).thenReturn(flowNode);
+
+        runtime.failStep(step, "终止目标messageId与当前普通命令不一致");
+
+        assertEquals("FAILED", step.getNodeStatus());
+        assertTrue(step.getInterfaceOutSnapshot().isArray());
+        assertEquals(existingOut, step.getInterfaceOutSnapshot());
+    }
+
+    @Test
     void snapshotAndPortUpdatesPublishNodeObservation() {
         TaskStepMapper steps = mock(TaskStepMapper.class);
         FlowNodeMapper nodes = mock(FlowNodeMapper.class);
@@ -497,10 +520,17 @@ class WorkflowRuntimeServiceTest {
         verify(steps, times(1)).selectByIdForUpdate(11L);
 
         String eventId = runtime.pendingWorkflowEvents(step).get(0).path("eventId").asText();
+        ((ObjectNode) step.getVariableSpace()).putObject("_workflowEventReceipts")
+                .put(eventId + "::Interface_workflow_in::hash::0", true)
+                .put("other-event::Interface_workflow_in::hash::0", true);
         runtime.acknowledgeWorkflowEvent(step, eventId);
         runtime.ensureTaskLifecycleEvent(step, 5L, "TERMINATING");
 
         assertTrue(runtime.pendingWorkflowEvents(step).isEmpty());
+        assertTrue(!step.getVariableSpace().path("_workflowEventReceipts")
+                .has(eventId + "::Interface_workflow_in::hash::0"));
+        assertTrue(step.getVariableSpace().path("_workflowEventReceipts")
+                .path("other-event::Interface_workflow_in::hash::0").asBoolean());
         verify(steps, times(2)).selectByIdForUpdate(11L);
     }
 

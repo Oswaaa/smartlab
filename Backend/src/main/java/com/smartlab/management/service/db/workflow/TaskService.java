@@ -116,7 +116,10 @@ public class TaskService extends ManagementCrudService<Task> {
         if (request.getDeviceBindings() != null) {
             TaskPreflightResponse preflight = preflight(TaskPreflightRequest.from(request));
             requireReady(preflight);
-            resourceMap = resourceService.prepare(request.getFlowModelId(), request.getDeviceBindings(), executionKind)
+            Map<String, Long> subflowBindings = request.getSubflowBindings();
+            resourceMap = ((subflowBindings == null || subflowBindings.isEmpty())
+                    ? resourceService.prepare(request.getFlowModelId(), request.getDeviceBindings(), executionKind)
+                    : resourceService.prepare(request.getFlowModelId(), request.getDeviceBindings(), executionKind, subflowBindings))
                     .resourceMap();
         } else {
             resourceMap = nonNullObject(request.getResourceMap());
@@ -326,9 +329,15 @@ public class TaskService extends ManagementCrudService<Task> {
     public TaskPreflightResponse preflight(TaskPreflightRequest request) {
         Long flowModelId = request == null ? null : request.flowModelId();
         List<WorkflowIssue> issues = new ArrayList<>();
-        WorkflowTaskResourceService.PreparedTaskResources resources = resourceService.prepare(flowModelId,
-                request == null ? null : request.deviceBindings(),
-                request == null ? null : request.executionKind());
+        Map<String, Long> subflowBindings = request == null ? null : request.subflowBindings();
+        WorkflowTaskResourceService.PreparedTaskResources resources = (subflowBindings == null || subflowBindings.isEmpty())
+                ? resourceService.prepare(flowModelId,
+                        request == null ? null : request.deviceBindings(),
+                        request == null ? null : request.executionKind())
+                : resourceService.prepare(flowModelId,
+                        request == null ? null : request.deviceBindings(),
+                        request == null ? null : request.executionKind(),
+                        subflowBindings);
         addIssues(issues, resources.issues());
         inspectExecutableWorkflow(flowModelId, issues);
         addIssues(issues, executionReadinessService.inspect(resources.resourceMap()));

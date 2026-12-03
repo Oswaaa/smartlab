@@ -13,6 +13,7 @@
           "description": "工作流模型在数据库中的ID；新建模型尚未持久化时允许为null"
         },
         "flowModelName": { "type": "string", "description": "工作流模型名称" },
+        "flowModelClass": { "type": [ "string", "null" ], "description": "工作流所属类别（如：拿取石英管、放回石英管），用于流程库分类与动态子流程槽位按类别筛选" },
         "description": { "type": "string", "description": "工作流模型描述" }
       },
       "required": [ "flowModelId", "flowModelName" ]
@@ -311,6 +312,10 @@
               "type": [ "integer", "null" ],
               "description": "绑定的设备模型ID，模板预览阶段允许为null"
             },
+            "deviceInstanceId": {
+              "type": [ "integer", "null" ],
+              "description": "可选：流程设计阶段固定的设备实例ID；为null或省略时在创建任务阶段绑定"
+            },
             "capability": {
               "type": "object",
               "description": "引用设备能力模型中的某项具体能力",
@@ -352,10 +357,11 @@
           "type": "object",
           "properties": {
             "nodeType": { "type": "string", "const": "SUBFLOW_NODE" },
-            "subFlowModelId": { "type": "integer", "description": "被引用的子流程的工作流模型ID" },
+            "subFlowModelId": { "type": [ "integer", "null" ], "description": "固定的子流程模型ID；为null时表示动态子流程槽位，在创建任务时按subFlowModelClass选择具体子流程" },
+            "subFlowModelClass": { "type": [ "string", "null" ], "description": "动态子流程槽位限定的流程类别；当subFlowModelId为null时用于限定创建任务可选的子流程类别" },
             "subFlowModelDescription": { "type": "string", "description": "被引用子流程模型的描述" }
           },
-          "required": [ "nodeType", "subFlowModelId", "lifecycle" ]
+          "required": [ "nodeType", "lifecycle" ]
         }
       ]
     },

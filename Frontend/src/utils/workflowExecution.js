@@ -1,4 +1,5 @@
 import { buildWorkflowAutoLayout } from './workflowCanvas.js'
+import { capabilityInputParameters } from './deviceCapabilityParameters.js'
 
 export function interfaceDefinitionForSnapshot(node, row) {
   const interfaces = node?.interfaces || []
@@ -14,7 +15,14 @@ export function isExecutableWorkflow(workflow) {
 }
 
 export function filterExecutableWorkflows(workflows) {
-  return Array.isArray(workflows) ? workflows.filter(isExecutableWorkflow) : []
+  if (!Array.isArray(workflows)) return []
+  const active = workflows.filter(isExecutableWorkflow)
+  const supersededActiveIds = new Set()
+  for (const item of active) {
+    const predId = Number(item?.predecessorId)
+    if (Number.isInteger(predId) && predId > 0) supersededActiveIds.add(predId)
+  }
+  return active.filter(item => !supersededActiveIds.has(Number(item?.id)))
 }
 
 export function normalizeInterfaceSnapshot(snapshot, direction) {
@@ -106,6 +114,160 @@ export function workflowTriggerIndexKey(interfaceName, index) {
 
 export function isWorkflowTriggerFired(triggerStates, interfaceName, index) {
   return Boolean(triggerStates?.[workflowTriggerIndexKey(interfaceName, index)])
+}
+
+function isPlainRecord(value) {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+}
+
+function hasParameterValue(value) {
+  return value !== undefined && value !== null && value !== ''
+}
+
+function formatCapabilityParameterValue(value, unit = '') {
+  if (!hasParameterValue(value)) return '—'
+  let text
+  if (typeof value === 'object') {
+    try {
+      text = JSON.stringify(value)
+    } catch {
+      text = '—'
+    }
+  } else {
+    text = formatSnapshotScalar(value)
+  }
+  const suffix = typeof unit === 'string' ? unit.trim() : ''
+  return suffix ? `${text} ${suffix}` : text
+}
+
+function emittedStatePayloadOf(step) {
+  const snapshot = Array.isArray(step?.interfaceOutSnapshot) ? step.interfaceOutSnapshot : []
+  const stateOut = snapshot.find(item => item?.interfaceName === 'Interface_state_out' && isPlainRecord(item?.payload))
+    || snapshot.find(item => isPlainRecord(item?.payload?.parameters))
+  return stateOut?.payload || null
+}
+
+function taskBindingParametersOf(node, binding, task) {
+  if (isPlainRecord(binding?.boundCapabilityParameters)) return binding.boundCapabilityParameters
+  const slotId = binding?.slotId || binding?.bindingKey || node?.slotId || node?.bindingKey
+  const fromTask = slotId != null ? task?.resourceMap?.deviceBindings?.[slotId]?.capabilityParameters : null
+  if (isPlainRecord(fromTask)) return fromTask
+  if (isPlainRecord(binding?.capabilityParameters)) return binding.capabilityParameters
+  return {}
+}
+
+export function resolveRuntimeCapabilityDisplay(node, { capabilities = [], step = null, binding = null, task = null } = {}) {
+  if (node?.nodeType !== 'DEV_NODE') return null
+  const capability = isPlainRecord(node?.capability) ? node.capability : {}
+  const emittedPayload = emittedStatePayloadOf(step)
+  const capabilityName = capability.capabilityName || emittedPayload?.capabilityName || ''
+  if (!capabilityName) return { capabilityName: '', title: '未选择能力', parameters: [] }
+  const definition = (capabilities || []).find(item => item?.capabilityName === capabilityName) || null
+  const title = capability.displayName
+    || capability.capabilityDisplayName
+    || definition?.displayName
+    || capabilityName
+  const nodeParams = isPlainRecord(capability.capabilityParameters) ? capability.capabilityParameters : {}
+  const bindingParams = taskBindingParametersOf(node, binding, task)
+  const emittedParams = isPlainRecord(emittedPayload?.parameters) ? emittedPayload.parameters : {}
+
+  const mergedValues = {}
+  for (const source of [nodeParams, bindingParams, emittedParams]) {
+    for (const [key, value] of Object.entries(source)) {
+      if (hasParameterValue(value)) mergedValues[key] = value
+      else if (!Object.hasOwn(mergedValues, key)) mergedValues[key] = value
+    }
+  }
+
+  const baseDefinitions = definition
+    ? capabilityInputParameters(definition)
+    : Object.keys(mergedValues).map(name => ({ name, displayName: name }))
+  const seen = new Set()
+  const parameters = []
+  for (const param of baseDefinitions) {
+    const name = typeof param?.name === 'string' ? param.name : ''
+    if (!name || seen.has(name)) continue
+    seen.add(name)
+    const value = Object.hasOwn(mergedValues, name) ? mergedValues[name] : undefined
+    const hasValue = hasParameterValue(value)
+    const unit = typeof param?.unit === 'string' ? param.unit.trim() : ''
+    parameters.push({
+      name,
+      label: param?.displayName || name,
+      value: hasValue ? value : null,
+      unit,
+      hasValue,
+      displayValue: formatCapabilityParameterValue(value, unit),
+    })
+  }
+  for (const [name, value] of Object.entries(emittedParams)) {
+    if (seen.has(name) || !hasParameterValue(value)) continue
+    seen.add(name)
+    parameters.push({
+      name,
+      label: name,
+      value,
+      unit: '',
+      hasValue: true,
+      displayValue: formatCapabilityParameterValue(value),
+    })
+  }
+  return { capabilityName, title, parameters }
+}
+
+export function summarizeRuntimeParamChips(chips = [], maxVisible = 2) {
+  const list = Array.isArray(chips) ? chips.filter(item => item?.label) : []
+  const limit = Math.max(1, Number(maxVisible) || 2)
+  const allLines = list.map(item => item.text || (item.value ? `${item.label}: ${item.value}` : item.label))
+  if (list.length <= limit) {
+    return { visible: list, hiddenCount: 0, allLines }
+  }
+  return {
+    visible: list.slice(0, limit),
+    hiddenCount: list.length - limit,
+    allLines,
+  }
+}
+
+export function countDistinctBoundDeviceInstances(task) {
+  const raw = task?.resourceMap?.deviceBindings
+  if (!raw || typeof raw !== 'object') return 0
+  const entries = Array.isArray(raw) ? raw : Object.values(raw)
+  const ids = new Set()
+  for (const item of entries) {
+    const id = item && typeof item === 'object' ? item.deviceInstanceId : item
+    if (id != null && id !== '') ids.add(String(id))
+  }
+  return ids.size
+}
+
+export function groupBindingsByDeviceInstance(bindings = []) {
+  if (!Array.isArray(bindings) || !bindings.length) return []
+  const groups = new Map()
+  for (const binding of bindings) {
+    if (!binding || typeof binding !== 'object') continue
+    const hasInstance = binding.deviceInstanceId != null && binding.deviceInstanceId !== ''
+    const key = hasInstance
+      ? `instance:${binding.deviceInstanceId}`
+      : `unbound:${binding.deviceModelId ?? binding.deviceModelName ?? ''}`
+    if (!groups.has(key)) {
+      groups.set(key, {
+        key,
+        deviceModelId: binding.deviceModelId ?? null,
+        deviceModelName: binding.deviceModelName || '',
+        deviceInstanceId: hasInstance ? binding.deviceInstanceId : null,
+        instanceName: binding.instanceName || binding.deviceInstanceName || '',
+        nodes: [],
+      })
+    }
+    const group = groups.get(key)
+    if (!group.deviceModelName && binding.deviceModelName) group.deviceModelName = binding.deviceModelName
+    if (!group.instanceName && (binding.instanceName || binding.deviceInstanceName)) {
+      group.instanceName = binding.instanceName || binding.deviceInstanceName
+    }
+    group.nodes.push(binding)
+  }
+  return Array.from(groups.values())
 }
 
 function snapshotHasValue(value) {

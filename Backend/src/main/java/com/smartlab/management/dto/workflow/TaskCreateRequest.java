@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 
 import java.util.List;
+import java.util.Map;
 
 @Data
 public class TaskCreateRequest {
@@ -18,6 +19,7 @@ public class TaskCreateRequest {
     private JsonNode taskVariables;
     private JsonNode resourceMap;
     private List<TaskDeviceBindingRequest> deviceBindings;
+    private Map<String, Long> subflowBindings;
     private JsonNode taskConstraints;
     private Long creatorId;
     private String executionKind;

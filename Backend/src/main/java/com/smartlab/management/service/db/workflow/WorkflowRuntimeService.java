@@ -413,6 +413,16 @@ public class WorkflowRuntimeService {
         });
         variables.set("_workflowEvents", remaining);
         variables.with("_workflowEventAcks").put(eventId, true);
+        if (variables.path("_workflowEventReceipts").isObject()) {
+            ObjectNode receipts = (ObjectNode) variables.path("_workflowEventReceipts");
+            String prefix = eventId + "::";
+            List<String> staleKeys = new java.util.ArrayList<>();
+            receipts.fieldNames().forEachRemaining(key -> {
+                if (key.startsWith(prefix)) staleKeys.add(key);
+            });
+            staleKeys.forEach(receipts::remove);
+            if (receipts.isEmpty()) variables.remove("_workflowEventReceipts");
+        }
         current.setVariableSpace(variables);
         step.setVariableSpace(variables.deepCopy());
         stepMapper.updateById(current);
@@ -693,7 +703,11 @@ public class WorkflowRuntimeService {
         String fromState = target.getNodeStatus();
         target.setNodeStatus(status);
         target.setEndTime(OffsetDateTime.now());
-        target.setInterfaceOutSnapshot(output == null ? JsonNodeSupport.objectNode() : output);
+        if (output != null && output.isArray()) {
+            target.setInterfaceOutSnapshot(output);
+        } else if (target.getInterfaceOutSnapshot() == null || !target.getInterfaceOutSnapshot().isArray()) {
+            target.setInterfaceOutSnapshot(JsonNodeSupport.arrayNode());
+        }
         if (target.getStartTime() != null) {
             target.setDurationMs(target.getEndTime().toInstant().toEpochMilli() - target.getStartTime().toInstant().toEpochMilli());
         }

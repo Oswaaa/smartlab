@@ -6,6 +6,7 @@ import com.smartlab.engine.workflow.WorkflowDefinitionCompiler;
 import com.smartlab.global.util.JsonNodeSupport;
 import com.smartlab.management.dto.workflow.CapabilityParameterRequirement;
 import com.smartlab.management.dto.workflow.DeviceBindingRequirement;
+import com.smartlab.management.dto.workflow.SubflowBindingRequirement;
 import com.smartlab.management.dto.workflow.TaskDeviceBindingRequest;
 import com.smartlab.management.dto.workflow.WorkflowIssue;
 import com.smartlab.management.dto.workflow.WorkflowDetailResponse;
@@ -64,19 +65,33 @@ public class WorkflowTaskResourceService {
     }
 
     public WorkflowResourceRequirementsResponse requirements(Long rootFlowModelId) {
+        return requirements(rootFlowModelId, Map.of());
+    }
+
+    public WorkflowResourceRequirementsResponse requirements(Long rootFlowModelId, Map<String, Long> subflowBindings) {
         if (rootFlowModelId == null) throw new IllegalArgumentException("工作流模型ID不能为空");
         WorkflowDetailResponse rootDefinition = workflowService.getDefinition(rootFlowModelId);
         if (rootDefinition == null) throw new IllegalArgumentException("工作流模型不存在: " + rootFlowModelId);
+        Map<String, Long> effectiveSubflows = subflowBindings == null ? Map.of() : subflowBindings;
         List<DeviceBindingRequirement> bindings = new ArrayList<>();
-        collectBindingRequirements(rootFlowModelId, rootDefinition.getName(), List.of(), new LinkedHashSet<>(), bindings);
-        return new WorkflowResourceRequirementsResponse(rootFlowModelId, rootDefinition.getVersion(), List.copyOf(bindings));
+        List<SubflowBindingRequirement> subflows = new ArrayList<>();
+        collectBindingRequirements(rootFlowModelId, rootDefinition.getName(), List.of(), new LinkedHashSet<>(),
+                effectiveSubflows, bindings, subflows);
+        return new WorkflowResourceRequirementsResponse(rootFlowModelId, rootDefinition.getVersion(),
+                List.copyOf(bindings), List.copyOf(subflows));
     }
+
     public PreparedTaskResources prepare(Long flowModelId, List<TaskDeviceBindingRequest> deviceBindings) {
-        return prepare(flowModelId, deviceBindings, TaskExecutionKind.PRODUCTION);
+        return prepare(flowModelId, deviceBindings, TaskExecutionKind.PRODUCTION, Map.of());
     }
 
     public PreparedTaskResources prepare(Long flowModelId, List<TaskDeviceBindingRequest> deviceBindings,
                                           String executionKind) {
+        return prepare(flowModelId, deviceBindings, executionKind, Map.of());
+    }
+
+    public PreparedTaskResources prepare(Long flowModelId, List<TaskDeviceBindingRequest> deviceBindings,
+                                          String executionKind, Map<String, Long> subflowBindings) {
         String expectedKind = expectedInstanceKind(executionKind, null);
         ObjectNode resourceMap = JsonNodeSupport.objectNode();
         resourceMap.put("formatVersion", RESOURCE_MAP_FORMAT_VERSION);
@@ -86,12 +101,51 @@ public class WorkflowTaskResourceService {
             issues.add(bindingIssue("TASK_BINDING_FLOW_MISSING", "", "任务引用的工作流模型不能为空", "请选择工作流模型"));
             return new PreparedTaskResources(resourceMap, List.copyOf(issues));
         }
-        List<DeviceBindingRequirement> requirements;
-        try { requirements = requirements(flowModelId).bindings(); }
+        Map<String, Long> effectiveSubflows = new LinkedHashMap<>();
+        if (subflowBindings != null) {
+            subflowBindings.forEach((slot, id) -> {
+                if (slot != null && !slot.isBlank() && id != null && id > 0) effectiveSubflows.put(slot, id);
+            });
+        }
+        WorkflowResourceRequirementsResponse reqResponse;
+        try { reqResponse = requirements(flowModelId, effectiveSubflows); }
         catch (RuntimeException error) {
             issues.add(bindingIssue("TASK_BINDING_REQUIREMENTS_INVALID", "", error.getMessage(), "修复工作流设备节点定义"));
             return new PreparedTaskResources(resourceMap, List.copyOf(issues));
         }
+        ObjectNode storedSubflows = JsonNodeSupport.objectNode();
+        for (SubflowBindingRequirement subReq : reqResponse.subflowBindings()) {
+            if (subReq.fixedSubFlowModelId() != null && subReq.fixedSubFlowModelId() > 0) continue;
+            Long chosenId = effectiveSubflows.get(subReq.slotId());
+            if (chosenId == null || chosenId <= 0) {
+                issues.add(new WorkflowIssue("TASK_SUBFLOW_MISSING", "BINDING", "subflowBindings." + subReq.slotId(),
+                        "SUBFLOW_NODE", subReq.slotId(), true,
+                        subReq.occurrencePath() + " 未选择具体子流程",
+                        "请从类别「" + (subReq.subFlowModelClass() == null ? "全部" : subReq.subFlowModelClass()) + "」中选择已启用的子流程"));
+                continue;
+            }
+            WorkflowDetailResponse chosen = workflowService.getDefinition(chosenId);
+            if (chosen == null || !"ACTIVE".equalsIgnoreCase(chosen.getStatus())) {
+                issues.add(new WorkflowIssue("TASK_SUBFLOW_INVALID", "BINDING", "subflowBindings." + subReq.slotId(),
+                        "SUBFLOW_NODE", subReq.slotId(), true,
+                        "所选子流程不存在或未启用: #" + chosenId, "请选择已启用的子流程"));
+                continue;
+            }
+            String requiredClass = subReq.subFlowModelClass() == null ? "" : subReq.subFlowModelClass().trim();
+            String actualClass = chosen.getFlowModelClass() == null ? "" : chosen.getFlowModelClass().trim();
+            if (!requiredClass.isEmpty() && !requiredClass.equals(actualClass)) {
+                issues.add(new WorkflowIssue("TASK_SUBFLOW_CLASS_MISMATCH", "BINDING", "subflowBindings." + subReq.slotId(),
+                        "SUBFLOW_NODE", subReq.slotId(), true,
+                        "所选子流程「" + chosen.getName() + "」不属于类别「" + requiredClass + "」",
+                        "请选择类别为「" + requiredClass + "」的已启用子流程"));
+                continue;
+            }
+            storedSubflows.put(subReq.slotId(), chosenId);
+        }
+        if (storedSubflows.size() > 0) {
+            resourceMap.set("subflowBindings", storedSubflows);
+        }
+        List<DeviceBindingRequirement> requirements = reqResponse.bindings();
         Map<String, TaskDeviceBindingRequest> supplied = new LinkedHashMap<>();
         if (deviceBindings != null) for (TaskDeviceBindingRequest binding : deviceBindings) {
             String slotId = binding == null ? null : binding.slotId();
@@ -108,8 +162,21 @@ public class WorkflowTaskResourceService {
         supplied.keySet().stream().filter(slotId -> !expected.contains(slotId)).sorted().forEach(slotId ->
                 issues.add(bindingIssue("TASK_BINDING_UNKNOWN", slotId, "设备绑定槽位不属于当前工作流", "刷新工作流 requirements 后重新绑定")));
         for (DeviceBindingRequirement requirement : requirements) {
+            Long fixedInstanceId = requirement.fixedDeviceInstanceId();
             TaskDeviceBindingRequest suppliedBinding = supplied.get(requirement.slotId());
-            Long instanceId = suppliedBinding == null ? null : suppliedBinding.deviceInstanceId();
+            Long suppliedInstanceId = suppliedBinding == null ? null : suppliedBinding.deviceInstanceId();
+            Long instanceId;
+            if (fixedInstanceId != null && fixedInstanceId > 0) {
+                if (suppliedInstanceId != null && suppliedInstanceId > 0 && !fixedInstanceId.equals(suppliedInstanceId)) {
+                    issues.add(bindingIssue("TASK_BINDING_FIXED_CONFLICT", requirement.slotId(),
+                            "该节点已在流程中绑定固定设备实例(#" + fixedInstanceId + ")，创建任务时不可更改为其他实例",
+                            "保持流程中已绑定的设备实例"));
+                    continue;
+                }
+                instanceId = fixedInstanceId;
+            } else {
+                instanceId = suppliedInstanceId;
+            }
             if (instanceId == null || instanceId <= 0) {
                 issues.add(bindingIssue("TASK_BINDING_MISSING", requirement.slotId(),
                         "DEV_NODE缺少任务设备实例绑定", "为该槽位选择一个可用设备实例"));
@@ -142,8 +209,26 @@ public class WorkflowTaskResourceService {
                 ? DeviceInstanceKind.PHYSICAL
                 : DeviceInstanceKind.normalize(expectedInstanceKind);
         JsonNode bindings = bindings(resourceMap);
-        List<DeviceBindingSlot> legacySlots = deviceBindingSlots(flowModelId);
-        List<DeviceBindingRequirement> requirements = requirements(flowModelId).bindings();
+        Map<String, Long> subflowBindings = extractSubflowBindings(resourceMap);
+        List<DeviceBindingSlot> legacySlots = deviceBindingSlots(flowModelId, subflowBindings);
+        WorkflowResourceRequirementsResponse reqResponse = requirements(flowModelId, subflowBindings);
+        for (SubflowBindingRequirement subReq : reqResponse.subflowBindings()) {
+            if (subReq.fixedSubFlowModelId() != null && subReq.fixedSubFlowModelId() > 0) continue;
+            Long chosenId = subflowBindings.get(subReq.slotId());
+            if (chosenId == null || chosenId <= 0) {
+                throw new IllegalStateException("动态子流程节点缺少任务子流程绑定: " + subReq.slotId());
+            }
+            WorkflowDetailResponse chosen = workflowService.getDefinition(chosenId);
+            if (chosen == null || !"ACTIVE".equalsIgnoreCase(chosen.getStatus())) {
+                throw new IllegalStateException("绑定的子流程不存在或未启用: " + chosenId);
+            }
+            String requiredClass = subReq.subFlowModelClass() == null ? "" : subReq.subFlowModelClass().trim();
+            String actualClass = chosen.getFlowModelClass() == null ? "" : chosen.getFlowModelClass().trim();
+            if (!requiredClass.isEmpty() && !requiredClass.equals(actualClass)) {
+                throw new IllegalStateException("绑定的子流程类别不匹配，要求: " + requiredClass);
+            }
+        }
+        List<DeviceBindingRequirement> requirements = reqResponse.bindings();
         if (legacySlots.size() != requirements.size()) throw new IllegalStateException("工作流设备绑定要求不一致");
         Set<String> expectedKeys = new LinkedHashSet<>();
         Set<String> boundKinds = new LinkedHashSet<>();
@@ -159,6 +244,9 @@ public class WorkflowTaskResourceService {
             }
             long instanceId = taskBinding.path("deviceInstanceId").asLong(0);
             if (instanceId <= 0) throw new IllegalStateException("DEV_NODE缺少任务设备实例绑定: " + requirement.slotId());
+            if (requirement.fixedDeviceInstanceId() != null && !requirement.fixedDeviceInstanceId().equals(instanceId)) {
+                throw new IllegalStateException("任务绑定设备实例与流程固定设备实例不一致: " + requirement.slotId());
+            }
             DeviceInstances instance = requireUsableInstance(instanceId);
             boundKinds.add(instance.getInstanceKind());
             if (!expectedKind.equals(instance.getInstanceKind())) {
@@ -178,10 +266,58 @@ public class WorkflowTaskResourceService {
     }
 
     public List<DeviceBindingSlot> deviceBindingSlots(Long rootFlowModelId) {
+        return deviceBindingSlots(rootFlowModelId, Map.of());
+    }
+
+    public List<DeviceBindingSlot> deviceBindingSlots(Long rootFlowModelId, Map<String, Long> subflowBindings) {
         if (rootFlowModelId == null) throw new IllegalArgumentException("工作流模型ID不能为空");
         List<DeviceBindingSlot> result = new ArrayList<>();
-        collectBindingSlots(rootFlowModelId, List.of(), new LinkedHashSet<>(), result);
+        collectBindingSlots(rootFlowModelId, List.of(), List.of(), new LinkedHashSet<>(),
+                subflowBindings == null ? Map.of() : subflowBindings, result);
         return List.copyOf(result);
+    }
+
+    public Long resolveSubFlowModelId(Task task, TaskStep step, FlowNode node) {
+        if (node == null) throw new IllegalArgumentException("子流程节点不能为空");
+        if (node.getSubFlowModelId() != null && node.getSubFlowModelId() > 0) {
+            return node.getSubFlowModelId();
+        }
+        if (task == null || task.getResourceMap() == null || step == null) {
+            throw new IllegalStateException("动态子流程节点缺少任务绑定上下文: " + node.getNodeIdRef());
+        }
+        List<BindingOccurrence> occurrences = new ArrayList<>();
+        Set<Long> visitedSteps = new HashSet<>();
+        Long parentStepId = step.getParentStepId();
+        while (parentStepId != null) {
+            if (!visitedSteps.add(parentStepId)) throw new IllegalStateException("TASK_STEP父子关系存在循环");
+            TaskStep parentStep = taskStepMapper.selectById(parentStepId);
+            if (parentStep == null) throw new IllegalStateException("子流程父步骤不存在: " + parentStepId);
+            FlowNode parentNode = flowNodeMapper.selectById(parentStep.getFlowNodeId());
+            if (parentNode == null || !"SUBFLOW_NODE".equals(parentNode.getNodeType())) {
+                throw new IllegalStateException("子流程父步骤没有引用SUBFLOW_NODE: " + parentStepId);
+            }
+            String parentNodeName = nodeName(parentNode.getFlowModelId(), parentNode.getNodeIdRef());
+            occurrences.add(0, new BindingOccurrence(parentNode.getFlowModelId(), parentNode.getNodeIdRef(), parentNodeName));
+            parentStepId = parentStep.getParentStepId();
+        }
+        String nodeName = nodeName(node.getFlowModelId(), node.getNodeIdRef());
+        occurrences.add(new BindingOccurrence(node.getFlowModelId(), node.getNodeIdRef(), nodeName));
+        String slot = slotId(occurrences);
+        long resolved = task.getResourceMap().path("subflowBindings").path(slot).asLong(0);
+        if (resolved <= 0) {
+            throw new IllegalStateException("动态子流程节点未在任务resourceMap中绑定子流程: " + slot);
+        }
+        return resolved;
+    }
+
+    private Map<String, Long> extractSubflowBindings(JsonNode resourceMap) {
+        Map<String, Long> result = new LinkedHashMap<>();
+        if (resourceMap == null || !resourceMap.path("subflowBindings").isObject()) return result;
+        resourceMap.path("subflowBindings").fields().forEachRemaining(entry -> {
+            long id = entry.getValue() == null ? 0 : entry.getValue().asLong(0);
+            if (id > 0) result.put(entry.getKey(), id);
+        });
+        return result;
     }
 
     public DeviceInstances resolveDeviceInstance(Long flowModelId, String nodeName, JsonNode resourceMap) {
@@ -273,7 +409,7 @@ public class WorkflowTaskResourceService {
         JsonNode deviceBindings;
         try { deviceBindings = bindings(resourceMap); }
         catch (RuntimeException error) { return issues; }
-        for (DeviceBindingRequirement requirement : requirements(flowModelId).bindings()) {
+        for (DeviceBindingRequirement requirement : requirements(flowModelId, extractSubflowBindings(resourceMap)).bindings()) {
             JsonNode slot = deviceBindings.path(requirement.slotId());
             if (!slot.isObject() || slot.path("deviceInstanceId").asLong(0) <= 0) continue;
             JsonNode slotParameters = slot.path("capabilityParameters");
@@ -516,8 +652,7 @@ public class WorkflowTaskResourceService {
         for (JsonNode node : compiled.nodes().values()) {
             if (!"SUBFLOW_NODE".equals(node.path("nodeType").asText())) continue;
             long subFlowModelId = node.path("subFlowModelId").asLong(0);
-            if (subFlowModelId <= 0) throw new IllegalStateException("SUBFLOW_NODE缺少subFlowModelId");
-            collectWorkflowModelIds(subFlowModelId, result);
+            if (subFlowModelId > 0) collectWorkflowModelIds(subFlowModelId, result);
         }
     }
 
@@ -542,7 +677,9 @@ public class WorkflowTaskResourceService {
     }
 
     private void collectBindingRequirements(Long flowModelId, String rootFlowName, List<BindingOccurrence> ancestors,
-                                            Set<Long> visitedModels, List<DeviceBindingRequirement> result) {
+                                            Set<Long> visitedModels, Map<String, Long> subflowBindings,
+                                            List<DeviceBindingRequirement> result,
+                                            List<SubflowBindingRequirement> subflowResult) {
         if (!visitedModels.add(flowModelId)) {
             throw new IllegalStateException("工作流存在循环子流程引用: " + flowModelId);
         }
@@ -562,14 +699,33 @@ public class WorkflowTaskResourceService {
                     long deviceModelId = node.path("deviceModelId").asLong(0);
                     if (deviceModelId <= 0) throw new IllegalStateException("DEV_NODE缺少deviceModelId: " + nodeName);
                     String capabilityName = node.path("capability").path("capabilityName").asText("");
+                    Long fixedDeviceInstanceId = node.hasNonNull("deviceInstanceId")
+                            && node.path("deviceInstanceId").asLong(0) > 0
+                            ? node.path("deviceInstanceId").asLong() : null;
                     result.add(new DeviceBindingRequirement(slotId(occurrence), occurrencePath(rootFlowName, occurrence),
                             flowModelId, definition.getVersion(), nodeIdRef, definition.getName(), nodeName,
                             deviceModelId, capabilityName, capabilityDisplayName(node, deviceModelId),
-                            capabilityParameterContracts(node, deviceModelId)));
+                            capabilityParameterContracts(node, deviceModelId), fixedDeviceInstanceId));
                 } else if ("SUBFLOW_NODE".equals(nodeType)) {
-                    long subFlowModelId = node.path("subFlowModelId").asLong(0);
-                    if (subFlowModelId <= 0) throw new IllegalStateException("SUBFLOW_NODE缺少subFlowModelId");
-                    collectBindingRequirements(subFlowModelId, rootFlowName, List.copyOf(occurrence), visitedModels, result);
+                    String currentSlotId = slotId(occurrence);
+                    long fixedSubFlowId = node.path("subFlowModelId").asLong(0);
+                    String subFlowClass = node.path("subFlowModelClass").asText("").trim();
+                    if (fixedSubFlowId > 0) {
+                        collectBindingRequirements(fixedSubFlowId, rootFlowName, List.copyOf(occurrence), visitedModels,
+                                subflowBindings, result, subflowResult);
+                    } else {
+                        if (subFlowClass.isEmpty()) {
+                            throw new IllegalStateException("SUBFLOW_NODE缺少subFlowModelId或subFlowModelClass");
+                        }
+                        subflowResult.add(new SubflowBindingRequirement(currentSlotId, occurrencePath(rootFlowName, occurrence),
+                                flowModelId, definition.getVersion(), nodeIdRef, definition.getName(), nodeName,
+                                subFlowClass, null));
+                        Long chosenId = subflowBindings.get(currentSlotId);
+                        if (chosenId != null && chosenId > 0) {
+                            collectBindingRequirements(chosenId, rootFlowName, List.copyOf(occurrence), visitedModels,
+                                    subflowBindings, result, subflowResult);
+                        }
+                    }
                 }
             });
         } finally {
@@ -587,9 +743,10 @@ public class WorkflowTaskResourceService {
         occurrence.forEach(item -> names.add(item.nodeName()));
         return String.join(" / ", names);
     }
-    private void collectBindingSlots(Long flowModelId, List<String> subFlowPath, Set<Long> ancestors,
+    private void collectBindingSlots(Long flowModelId, List<String> subFlowPath, List<BindingOccurrence> ancestors,
+                                     Set<Long> ancestorsModels, Map<String, Long> subflowBindings,
                                      List<DeviceBindingSlot> result) {
-        if (!ancestors.add(flowModelId)) {
+        if (!ancestorsModels.add(flowModelId)) {
             throw new IllegalStateException("工作流存在循环子流程引用: " + flowModelId);
         }
         try {
@@ -598,9 +755,12 @@ public class WorkflowTaskResourceService {
             WorkflowDefinitionCompiler.CompiledWorkflow compiled = workflowService.compileDefinition(flowModelId);
             Map<Long, String> namesByRef = namesByRef(compiled);
             compiled.nodes().entrySet().stream().sorted(Comparator.comparingLong(Map.Entry::getKey)).forEach(entry -> {
+                long nodeIdRef = entry.getKey();
                 JsonNode node = entry.getValue();
-                String nodeName = namesByRef.get(entry.getKey());
+                String nodeName = namesByRef.get(nodeIdRef);
                 String nodeType = node.path("nodeType").asText();
+                List<BindingOccurrence> occurrence = new ArrayList<>(ancestors);
+                occurrence.add(new BindingOccurrence(flowModelId, nodeIdRef, nodeName));
                 if ("DEV_NODE".equals(nodeType)) {
                     long deviceModelId = node.path("deviceModelId").asLong(0);
                     if (deviceModelId <= 0) throw new IllegalStateException("DEV_NODE缺少deviceModelId: " + nodeName);
@@ -609,14 +769,19 @@ public class WorkflowTaskResourceService {
                             node.path("capability").path("capabilityName").asText(""), List.copyOf(subFlowPath)));
                 } else if ("SUBFLOW_NODE".equals(nodeType)) {
                     long subFlowModelId = node.path("subFlowModelId").asLong(0);
-                    if (subFlowModelId <= 0) throw new IllegalStateException("SUBFLOW_NODE缺少subFlowModelId");
-                    List<String> childPath = new ArrayList<>(subFlowPath);
-                    childPath.add(nodeName);
-                    collectBindingSlots(subFlowModelId, childPath, ancestors, result);
+                    if (subFlowModelId <= 0) {
+                        Long chosen = subflowBindings.get(slotId(occurrence));
+                        subFlowModelId = chosen == null ? 0 : chosen;
+                    }
+                    if (subFlowModelId > 0) {
+                        List<String> childPath = new ArrayList<>(subFlowPath);
+                        childPath.add(nodeName);
+                        collectBindingSlots(subFlowModelId, childPath, List.copyOf(occurrence), ancestorsModels, subflowBindings, result);
+                    }
                 }
             });
         } finally {
-            ancestors.remove(flowModelId);
+            ancestorsModels.remove(flowModelId);
         }
     }
 

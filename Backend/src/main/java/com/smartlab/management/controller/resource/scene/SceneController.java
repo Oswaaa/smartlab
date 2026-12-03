@@ -65,6 +65,18 @@ public class SceneController {
         }
     }
 
+    @PostMapping("/scada/save")
+    public ApiResponse<SceneMain> saveScadaScene(@RequestBody ScadaSceneSaveRequest request) {
+        try {
+            if (request == null || request.scene() == null) {
+                return ApiResponse.fail("组态画面数据不能为空");
+            }
+            return ApiResponse.ok(service.saveScadaScene(request.scene(), request.details()));
+        } catch (Exception e) {
+            return ApiResponse.fail(e.getMessage());
+        }
+    }
 
+    public record ScadaSceneSaveRequest(SceneMain scene, List<SceneDetail> details) {}
 }
 

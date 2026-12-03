@@ -13,6 +13,7 @@ const routes = [
     meta: { requiresAuth: true },
     children: [
       { path: 'home', name: 'Home', component: () => import('../views/dashboard/Dashboard.vue'), meta: { title: '首页' } },
+      { path: 'scada', name: 'ScadaWorkbench', component: () => import('../views/scada/ScadaWorkbench.vue'), meta: { title: '组态界面' } },
       { path: 'device-model-management', name: 'DeviceModelManagement', component: () => import('../views/device/DeviceModelManagement.vue'), meta: { title: '设备模型管理' } },
       { path: 'device-instance-management', name: 'DeviceInstanceManagement', component: () => import('../views/device/DeviceInstanceManagement.vue'), meta: { title: '设备实例管理' } },
       { path: 'adapter-management', name: 'AdapterManagement', component: () => import('../views/device/AdapterManagement.vue'), meta: { title: '设备执行代理' } },
@@ -40,7 +41,7 @@ router.beforeEach(async (to) => {
     if (!authStore.menuLoaded) await authStore.refreshProfile()
     if (!authStore.isAuthenticated) return '/login'
 
-    const publicAuthedPaths = new Set(['/home'])
+    const publicAuthedPaths = new Set(['/home', '/scada'])
     const visiblePaths = authStore.visiblePaths()
     if (!publicAuthedPaths.has(to.path) && !visiblePaths.has(to.path)) return authStore.firstVisiblePath()
   }

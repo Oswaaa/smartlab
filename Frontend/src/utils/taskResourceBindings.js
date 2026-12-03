@@ -40,7 +40,7 @@ function routeInterfaces(definition, node) {
   }
 }
 
-export async function expandWorkflowDefinition(rootFlowModelId, loadDefinition) {
+export async function expandWorkflowDefinition(rootFlowModelId, loadDefinition, subflowBindings = {}) {
   const groups = []
   const deviceRoutes = []
   const workflowNodes = []
@@ -110,9 +110,20 @@ export async function expandWorkflowDefinition(rootFlowModelId, loadDefinition) 
         if (!interfaces.valid) errors.push(`${occurrencePath}的设备状态接口连接不完整或设备模型不一致`)
       }
       if (node.nodeType === 'SUBFLOW_NODE') {
-        const childFlowModelId = Number(node.subFlowModelId)
-        if (!Number.isInteger(childFlowModelId) || childFlowModelId <= 0) {
-          errors.push(`${occurrenceKey}未配置有效的subFlowModelId`)
+        const fixedChildId = Number(node.subFlowModelId)
+        const isDynamic = !(Number.isInteger(fixedChildId) && fixedChildId > 0)
+        const boundChildId = Number(subflowBindings?.[occurrenceKey])
+        const childFlowModelId = !isDynamic
+          ? fixedChildId
+          : (Number.isInteger(boundChildId) && boundChildId > 0 ? boundChildId : 0)
+        visualNode.subflowSlotId = occurrenceKey
+        visualNode.isDynamicSubflow = isDynamic
+        visualNode.subFlowModelClass = node.subFlowModelClass || ''
+        visualNode.boundSubFlowModelId = childFlowModelId || null
+        if (!childFlowModelId) {
+          if (!isDynamic || !visualNode.subFlowModelClass) {
+            errors.push(`${occurrenceKey}未配置有效的subFlowModelId`)
+          }
           continue
         }
         visualNode.childGroupKey = occurrenceKey
@@ -143,12 +154,38 @@ export function isParameterHole(value) {
   return value === undefined || value === null
 }
 
+export function isFixedDeviceBinding(requirement) {
+  const fixedId = Number(requirement?.fixedDeviceInstanceId)
+  return Number.isInteger(fixedId) && fixedId > 0
+}
+
+export function effectiveDeviceInstanceId(requirement, selections = {}) {
+  if (isFixedDeviceBinding(requirement)) return Number(requirement.fixedDeviceInstanceId)
+  const selected = selections?.[requirement?.slotId]
+  if (selected == null || selected === '') return null
+  const parsed = Number(selected)
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : null
+}
+
 export function holeParametersOf(requirement) {
   return (requirement?.capabilityParameters || []).filter(parameter => parameter.hole)
 }
 
 export function isOptionalHole(parameter) {
   return parameter?.hole && parameter.required === false
+}
+
+export function groupBindingParameters(parameters = []) {
+  const list = Array.isArray(parameters) ? parameters : []
+  const required = []
+  const optional = []
+  const fixed = []
+  for (const parameter of list) {
+    if (!parameter?.hole) fixed.push(parameter)
+    else if (parameter.required === false) optional.push(parameter)
+    else required.push(parameter)
+  }
+  return { required, optional, fixed }
 }
 
 export function missingHoleCount(requirements, parameterBindings = {}) {
@@ -160,15 +197,29 @@ export function missingHoleCount(requirements, parameterBindings = {}) {
   }, 0)
 }
 
+export function missingParameterRequirements(requirements, parameterBindings = {}) {
+  if (!Array.isArray(requirements)) return []
+  const result = []
+  for (const requirement of requirements) {
+    const values = parameterBindings[requirement.slotId] || {}
+    const missingParameters = holeParametersOf(requirement).filter(parameter =>
+      !isOptionalHole(parameter) && isParameterHole(values[parameter.name]))
+    if (missingParameters.length) {
+      result.push({ requirement, missingParameters })
+    }
+  }
+  return result
+}
+
 export function buildDeviceBindings(requirements, selections, parameterBindings = {}, options = {}) {
   if (!Array.isArray(requirements)) return []
   const allowMissingInstance = Boolean(options.allowMissingInstance)
   return requirements
-    .filter(item => allowMissingInstance || (selections[item.slotId] != null && selections[item.slotId] !== ''))
+    .filter(item => allowMissingInstance || effectiveDeviceInstanceId(item, selections) != null)
     .map(item => {
-      const instanceId = Number(selections[item.slotId])
+      const instanceId = effectiveDeviceInstanceId(item, selections)
       const binding = { slotId: item.slotId }
-      if (Number.isInteger(instanceId) && instanceId > 0) binding.deviceInstanceId = instanceId
+      if (instanceId != null) binding.deviceInstanceId = instanceId
       const holes = holeParametersOf(item)
       if (!holes.length) return binding
       const values = parameterBindings[item.slotId] || {}
@@ -181,9 +232,20 @@ export function buildDeviceBindings(requirements, selections, parameterBindings 
     })
 }
 
+export function normalizeSubflowBindingsMap(subflowBindings = {}) {
+  const result = {}
+  if (!subflowBindings || typeof subflowBindings !== 'object') return result
+  for (const [slotId, rawId] of Object.entries(subflowBindings)) {
+    const id = Number(rawId)
+    if (slotId && Number.isInteger(id) && id > 0) result[slotId] = id
+  }
+  return result
+}
+
 export function buildTaskCreatePayload(form, requirements) {
   const executionKind = form.executionKind || 'PRODUCTION'
-  return {
+  const subflowBindings = normalizeSubflowBindingsMap(form.subflowBindings)
+  const payload = {
     taskName: form.taskName,
     flowModelId: form.flowModelId,
     executionKind,
@@ -195,6 +257,8 @@ export function buildTaskCreatePayload(form, requirements) {
     taskConstraints: form.taskConstraints || [],
     taskVariables: {}
   }
+  if (Object.keys(subflowBindings).length) payload.subflowBindings = subflowBindings
+  return payload
 }
 
 export function groupRequirementsByOccurrencePath(requirements) {

@@ -106,5 +106,7 @@ export const workflowApi = {
     axios.post('/api/agent/operator/cancel', { sessionId }, { timeout: 30000 }),
   publish: definition => axios.post('/api/workflow/publish', definition),
   delete: id => axios.delete(`/api/workflow/delete/${id}`),
-  requirements: id => axios.get(`/api/workflow/${id}/requirements`),
+  requirements: (id, subflowBindings) => subflowBindings && Object.keys(subflowBindings).length
+    ? axios.post(`/api/workflow/${id}/requirements`, { subflowBindings })
+    : axios.get(`/api/workflow/${id}/requirements`),
 }

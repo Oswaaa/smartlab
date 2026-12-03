@@ -9,6 +9,7 @@ import java.time.OffsetDateTime;
 public class WorkflowDetailResponse {
     private Long id;
     private String name;
+    private String flowModelClass;
     private String description;
     private Integer version;
     private Long predecessorId;

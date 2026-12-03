@@ -12,6 +12,28 @@
 
         <div class="capability-selector-row">
           <div class="field-description">
+            <strong>绑定设备实例</strong>
+            <span>（可选，留空则创建任务时绑定；选定后创建任务不可更改）</span>
+          </div>
+          <el-select
+            :model-value="node.deviceInstanceId ?? null"
+            filterable
+            clearable
+            :disabled="readonly"
+            placeholder="留空（创建任务时再绑定）"
+            @update:model-value="updateDeviceInstance"
+          >
+            <el-option
+              v-for="inst in deviceInstances"
+              :key="inst.id"
+              :label="inst.instanceName || inst.deviceName || `设备实例 #${inst.id}`"
+              :value="Number(inst.id)"
+            />
+          </el-select>
+        </div>
+
+        <div class="capability-selector-row">
+          <div class="field-description">
             <strong>执行能力</strong>
             <span>（选择当前节点在运行时调用的设备能力）</span>
           </div>
@@ -66,11 +88,80 @@
         <div class="panel-section-heading">
           <div class="heading-text">
             <h4>子流程调用配置</h4>
-            <p>创建独立的子流程执行上下文，子流程结束后当前节点才完成。</p>
+            <p>支持固定引用某个子流程，或按流程类别留空为动态槽位（创建任务时选择）。</p>
           </div>
         </div>
+        <div class="capability-selector-row">
+          <div class="field-description">
+            <strong>绑定方式</strong>
+            <span>（固定子流程，或按类别在创建任务时动态选择）</span>
+          </div>
+          <el-radio-group
+            :model-value="isDynamicSubflow ? 'dynamic' : 'fixed'"
+            size="small"
+            :disabled="readonly"
+            @update:model-value="switchSubflowMode"
+          >
+            <el-radio-button value="fixed">固定子流程</el-radio-button>
+            <el-radio-button value="dynamic">按类别动态选择</el-radio-button>
+          </el-radio-group>
+        </div>
+
+        <div v-if="isDynamicSubflow" class="capability-selector-row">
+          <div class="field-description">
+            <strong>限定流程类别</strong>
+            <span>（创建任务时只列出该类别下已启用的子流程）</span>
+          </div>
+          <el-select
+            :model-value="node.subFlowModelClass || ''"
+            filterable
+            allow-create
+            default-first-option
+            clearable
+            :disabled="readonly"
+            placeholder="选择或输入流程类别，如：拿取石英管"
+            @update:model-value="updateSubflowClass"
+          >
+            <el-option v-for="cls in workflowClasses" :key="cls" :label="cls" :value="cls" />
+          </el-select>
+        </div>
+
+        <div v-else class="capability-selector-row">
+          <div class="field-description">
+            <strong>固定子流程</strong>
+            <span>（任务执行时直接调用该子流程）</span>
+          </div>
+          <el-select
+            :model-value="node.subFlowModelId ?? null"
+            filterable
+            clearable
+            :disabled="readonly"
+            placeholder="选择已启用的子流程"
+            @update:model-value="updateFixedSubflow"
+          >
+            <el-option
+              v-for="wf in activeWorkflows"
+              :key="wf.id"
+              :label="`${wf.flowModelName || wf.flowName || wf.name} v${wf.version || 1}${wf.flowModelClass ? ` · ${wf.flowModelClass}` : ''}`"
+              :value="Number(wf.id)"
+            />
+          </el-select>
+        </div>
+
         <dl class="property-list">
-          <div><dt>引用流程模型</dt><dd>ID {{ node.subFlowModelId || '-' }}</dd></div>
+          <div>
+            <dt>当前配置</dt>
+            <dd>
+              <template v-if="isDynamicSubflow">
+                动态槽位 · 类别「{{ node.subFlowModelClass || '未指定' }}」
+              </template>
+              <template v-else>
+                {{ node.subFlowModelName
+                  ? `${node.subFlowModelName}${node.subFlowModelVersion ? ` (v${node.subFlowModelVersion})` : ''}`
+                  : `ID ${node.subFlowModelId || '-'}` }}
+              </template>
+            </dd>
+          </div>
           <div><dt>进入条件</dt><dd>父节点进入运行状态后，由引擎创建子流程执行上下文</dd></div>
           <div><dt>完成条件</dt><dd>子流程到达结束节点后，由引擎通知父节点</dd></div>
         </dl>
@@ -116,18 +207,51 @@ import { replaceCapability } from '../../../../../utils/workflowNodeDefinition.j
 import { capabilityInputParameters } from '../../../../../utils/deviceCapabilityParameters.js'
 
 type Item = Record<string, any>
-const props = withDefaults(defineProps<{ node: Item, readonly?: boolean, contractReady?: boolean, deviceCapabilities?: Item[], guidance?: Item }>(), {
+const props = withDefaults(defineProps<{ node: Item, readonly?: boolean, contractReady?: boolean, deviceCapabilities?: Item[], deviceInstances?: Item[], workflowClasses?: string[], activeWorkflows?: Item[], guidance?: Item }>(), {
   readonly: false,
   contractReady: false,
   deviceCapabilities: () => [],
+  deviceInstances: () => [],
+  workflowClasses: () => [],
+  activeWorkflows: () => [],
   guidance: () => ({ title: '节点配置', detail: '配置节点业务参数。' }),
 })
 const emit = defineEmits<{ 'update:node': [node: Item] }>()
 const selectedCapability = computed(() => props.deviceCapabilities.find(item => item.capabilityName === props.node.capability?.capabilityName))
 const inputParameters = computed(() => capabilityInputParameters(selectedCapability.value))
+const isDynamicSubflow = computed(() => props.node?.subFlowModelId == null || Number(props.node?.subFlowModelId) <= 0)
 
 function publish(next: Item) { if (!props.readonly) emit('update:node', next) }
 function updateBasic(field: string, value: unknown) { publish({ ...props.node, [field]: value }) }
+function switchSubflowMode(mode: string) {
+  if (mode === 'dynamic') {
+    const next = { ...props.node, subFlowModelId: null }
+    delete next.subFlowModelName
+    delete next.subFlowModelVersion
+    publish(next)
+  } else {
+    const first = props.activeWorkflows.find(w => !props.node.subFlowModelClass || w.flowModelClass === props.node.subFlowModelClass) || props.activeWorkflows[0]
+    if (first) updateFixedSubflow(Number(first.id))
+  }
+}
+function updateSubflowClass(value: unknown) {
+  publish({ ...props.node, subFlowModelId: null, subFlowModelClass: value ? String(value).trim() : '' })
+}
+function updateFixedSubflow(value: unknown) {
+  const id = Number(value)
+  if (!Number.isInteger(id) || id <= 0) {
+    switchSubflowMode('dynamic')
+    return
+  }
+  const matched = props.activeWorkflows.find(w => Number(w.id) === id)
+  publish({
+    ...props.node,
+    subFlowModelId: id,
+    subFlowModelName: matched ? (matched.flowModelName || matched.flowName || matched.name || '') : '',
+    subFlowModelVersion: matched?.version || 1,
+    subFlowModelClass: matched?.flowModelClass || props.node.subFlowModelClass || null,
+  })
+}
 function changeCapability(name: string) {
   if (!props.contractReady) return
   const capability = props.deviceCapabilities.find(item => item.capabilityName === name)
@@ -135,6 +259,15 @@ function changeCapability(name: string) {
 }
 function updateParameter(name: string, value: unknown) {
   publish({ ...props.node, capability: { ...props.node.capability, capabilityParameters: { ...props.node.capability?.capabilityParameters, [name]: value } } })
+}
+function updateDeviceInstance(value: unknown) {
+  const next = { ...props.node }
+  if (value == null || value === '' || Number(value) <= 0) {
+    delete next.deviceInstanceId
+  } else {
+    next.deviceInstanceId = Number(value)
+  }
+  publish(next)
 }
 </script>
 

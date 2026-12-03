@@ -16,7 +16,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { buildRuntimeGraph, runtimeNodeToNodeConnections } from '../../../../utils/workflowExecution.js'
+import { buildRuntimeGraph, resolveRuntimeCapabilityDisplay, runtimeNodeToNodeConnections } from '../../../../utils/workflowExecution.js'
 import {
   nodeNameFromEditorId,
   parseHandleId,
@@ -28,6 +28,7 @@ import { nodeStatusLabel } from '../taskExecutionPresentation.js'
 
 type Item = Record<string, any>
 const props = withDefaults(defineProps<{
+  task?: Item | null
   workflow?: Item | null
   steps?: Item[]
   parentStepId?: number | string | null
@@ -35,7 +36,7 @@ const props = withDefaults(defineProps<{
   activeNodeName?: string | null
   models?: Item[]
   bindings?: Item[]
-}>(), { workflow: null, steps: () => [], parentStepId: null, selectedStepId: null, activeNodeName: null, models: () => [], bindings: () => [] })
+}>(), { task: null, workflow: null, steps: () => [], parentStepId: null, selectedStepId: null, activeNodeName: null, models: () => [], bindings: () => [] })
 const emit = defineEmits<{ 'select-step': [stepId: number | null, node: Item] }>()
 
 const graph = computed(() => buildRuntimeGraph(props.workflow || {}, props.steps, { parentStepId: props.parentStepId }))
@@ -68,6 +69,22 @@ function runtimeOverlay(node: Item) {
   const status = node.status || 'WAITING'
   const binding = bindingFor(node)
   const bound = Boolean(binding?.deviceInstanceId)
+  const capabilityDisplay = node?.nodeType === 'DEV_NODE'
+    ? resolveRuntimeCapabilityDisplay(node, {
+      capabilities: capabilitiesFor(node),
+      step: node.step || null,
+      binding,
+      task: props.task,
+    })
+    : null
+  const paramChips = capabilityDisplay
+    ? capabilityDisplay.parameters.map(param => ({
+      key: param.name,
+      label: param.label,
+      value: param.hasValue ? param.displayValue : '',
+      text: param.hasValue ? `${param.label}: ${param.displayValue}` : param.label,
+    }))
+    : null
   return {
     mode: 'runtime',
     status,
@@ -75,6 +92,7 @@ function runtimeOverlay(node: Item) {
     showBinding: node?.nodeType === 'DEV_NODE',
     bound,
     boundLabel: bound ? (binding?.instanceName || binding?.deviceInstanceName || '已绑定') : '',
+    paramChips,
   }
 }
 

@@ -59,7 +59,7 @@ smartlab:
     enabled: true
     provider: openai-compatible
     base-url: https://api.deepseek.com
-    api-key: ${SMARTLAB_AGENT_API_KEY:}
+    api-key: ${SMARTLAB_AGENT_API_KEY:sk-8e91ebe937274b63b0ddb6530c011cf1}
     model: deepseek-flash
     max-rounds: 12
     validate-retries: 3

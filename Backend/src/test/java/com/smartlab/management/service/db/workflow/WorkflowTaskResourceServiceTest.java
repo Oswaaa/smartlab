@@ -9,6 +9,7 @@ import com.smartlab.management.dto.workflow.DeviceBindingRequirement;
 import com.smartlab.management.dto.workflow.TaskDeviceBindingRequest;
 import com.smartlab.management.dto.workflow.WorkflowDetailResponse;
 import com.smartlab.management.dto.workflow.WorkflowIssue;
+import com.smartlab.management.dto.workflow.WorkflowModelDocuments;
 import com.smartlab.management.entity.resource.device.DeviceInstances;
 import com.smartlab.management.entity.resource.device.DeviceModels;
 import com.smartlab.management.entity.workflow.TaskExecutionKind;
@@ -477,6 +478,171 @@ class WorkflowTaskResourceServiceTest {
         when(workflows.compileDefinition(1L)).thenReturn(root);
         when(workflows.compileDefinition(2L)).thenReturn(child);
     }
+    @Test
+    void fixedDeviceInstanceInWorkflowIsAutoLockedAndRejectsTampering() {
+        WorkflowService workflows = mock(WorkflowService.class);
+        DeviceInstancesMapper instances = mock(DeviceInstancesMapper.class);
+        DeviceModelsMapper models = mock(DeviceModelsMapper.class);
+        WorkflowTaskResourceService service = new WorkflowTaskResourceService(
+                workflows, instances, models, mock(TaskStepMapper.class), mock(FlowNodeMapper.class));
+
+        WorkflowDetailResponse detail = new WorkflowDetailResponse();
+        detail.setId(5L);
+        detail.setName("固定设备流程");
+        detail.setVersion(1);
+        com.fasterxml.jackson.databind.node.ArrayNode connections = JsonNodeSupport.arrayNode();
+        ObjectNode out = JsonNodeSupport.objectNode();
+        out.put("connectionType", "NODE_TO_DEVICE");
+        out.putObject("source").put("nodeName", "heat").put("interfaceName", "Interface_state_out");
+        out.putObject("target").put("deviceModelId", 7L).put("interfaceName", "Interface_workflow_in");
+        ObjectNode in = JsonNodeSupport.objectNode();
+        in.put("connectionType", "DEVICE_TO_NODE");
+        in.putObject("source").put("deviceModelId", 7L).put("interfaceName", "Interface_state_out");
+        in.putObject("target").put("nodeName", "heat").put("interfaceName", "Interface_state_in");
+        connections.add(out).add(in);
+        detail.setInterfaceConnections(connections);
+        ObjectNode heat = JsonNodeSupport.objectNode();
+        heat.put("name", "heat");
+        heat.put("nodeType", "DEV_NODE");
+        heat.put("deviceModelId", 7L);
+        heat.put("deviceInstanceId", 55L);
+        heat.putObject("capability").put("capabilityName", "HEAT");
+        when(workflows.getDefinition(5L)).thenReturn(detail);
+        when(workflows.compileDefinition(5L)).thenReturn(new WorkflowDefinitionCompiler.CompiledWorkflow(
+                Map.of(1L, heat), Map.of(), Map.of(), Map.of("heat", 1L), 1L, 1L));
+        when(instances.selectById(55L)).thenReturn(instance(55L, 7L, "IN_USE"));
+        when(instances.selectById(56L)).thenReturn(instance(56L, 7L, "IN_USE"));
+        DeviceModels model = new DeviceModels();
+        model.setId(7L);
+        model.setCapabilities(JsonNodeSupport.arrayNode().add(JsonNodeSupport.objectNode().put("capabilityName", "HEAT")));
+        model.setStateMachineInterfaces(JsonNodeSupport.arrayNode()
+                .add(JsonNodeSupport.objectNode().put("name", "Interface_workflow_in").put("direction", "IN").put("interfaceType", "WORKFLOW"))
+                .add(JsonNodeSupport.objectNode().put("name", "Interface_state_out").put("direction", "OUT").put("interfaceType", "WORKFLOW")));
+        when(models.selectById(7L)).thenReturn(model);
+
+        List<DeviceBindingRequirement> reqs = service.requirements(5L).bindings();
+        assertEquals(1, reqs.size());
+        assertEquals(55L, reqs.get(0).fixedDeviceInstanceId());
+
+        // Client omits binding -> backend auto-locks fixed instance 55
+        WorkflowTaskResourceService.PreparedTaskResources prepared = service.prepare(5L, List.of());
+        assertTrue(prepared.issues().isEmpty(), () -> "unexpected issues: " + prepared.issues());
+        assertEquals(55L, prepared.resourceMap().path("deviceBindings").path("5:1").path("deviceInstanceId").asLong());
+
+        // Client tampers with another instance 56 -> rejected with TASK_BINDING_FIXED_CONFLICT
+        TaskDeviceBindingRequest tampered = new TaskDeviceBindingRequest("5:1", 56L);
+        WorkflowTaskResourceService.PreparedTaskResources rejected = service.prepare(5L, List.of(tampered));
+        assertTrue(rejected.issues().stream().anyMatch(issue -> "TASK_BINDING_FIXED_CONFLICT".equals(issue.code())));
+    }
+
+    @Test
+    void dynamicSubflowSlotRequirementsAndPrepareValidateClassAndResolveAtRuntime() {
+        WorkflowService workflows = mock(WorkflowService.class);
+        DeviceInstancesMapper instances = mock(DeviceInstancesMapper.class);
+        DeviceModelsMapper models = mock(DeviceModelsMapper.class);
+        TaskStepMapper steps = mock(TaskStepMapper.class);
+        FlowNodeMapper flowNodes = mock(FlowNodeMapper.class);
+        WorkflowTaskResourceService service = new WorkflowTaskResourceService(workflows, instances, models, steps, flowNodes);
+
+        WorkflowDetailResponse root = new WorkflowDetailResponse();
+        root.setId(1L);
+        root.setName("主流程");
+        root.setStatus("ACTIVE");
+        ObjectNode subSlot = JsonNodeSupport.objectNode();
+        subSlot.put("name", "拿取石英管槽位");
+        subSlot.put("nodeType", "SUBFLOW_NODE");
+        subSlot.putNull("subFlowModelId");
+        subSlot.put("subFlowModelClass", "拿取石英管");
+
+        WorkflowDetailResponse childOk = new WorkflowDetailResponse();
+        childOk.setId(20L);
+        childOk.setName("拿取(1,2)石英管");
+        childOk.setStatus("ACTIVE");
+        childOk.setFlowModelClass("拿取石英管");
+        ObjectNode toDev = JsonNodeSupport.objectNode().put("connectionType", "NODE_TO_DEVICE");
+        toDev.set("source", JsonNodeSupport.objectNode().put("nodeName", "机械臂抓取").put("interfaceName", "out"));
+        toDev.set("target", JsonNodeSupport.objectNode().put("deviceModelId", 7L).put("interfaceName", "Interface_workflow_in"));
+        ObjectNode fromDev = JsonNodeSupport.objectNode().put("connectionType", "DEVICE_TO_NODE");
+        fromDev.set("source", JsonNodeSupport.objectNode().put("deviceModelId", 7L).put("interfaceName", "Interface_state_out"));
+        fromDev.set("target", JsonNodeSupport.objectNode().put("nodeName", "机械臂抓取").put("interfaceName", "in"));
+        childOk.setInterfaceConnections(JsonNodeSupport.arrayNode().add(toDev).add(fromDev));
+        ObjectNode armNode = JsonNodeSupport.objectNode();
+        armNode.put("name", "机械臂抓取");
+        armNode.put("nodeType", "DEV_NODE");
+        armNode.put("deviceModelId", 7L);
+        armNode.set("capability", JsonNodeSupport.objectNode().put("capabilityName", "GRAB"));
+
+        WorkflowDetailResponse childWrongClass = new WorkflowDetailResponse();
+        childWrongClass.setId(21L);
+        childWrongClass.setName("放回(1,2)石英管");
+        childWrongClass.setStatus("ACTIVE");
+        childWrongClass.setFlowModelClass("放回石英管");
+
+        when(workflows.getDefinition(1L)).thenReturn(root);
+        when(workflows.getDefinition(20L)).thenReturn(childOk);
+        when(workflows.getDefinition(21L)).thenReturn(childWrongClass);
+        when(workflows.compileDefinition(1L)).thenReturn(new WorkflowDefinitionCompiler.CompiledWorkflow(
+                Map.of(2L, subSlot), Map.of(), Map.of(), Map.of("拿取石英管槽位", 2L), 2L, 2L));
+        when(workflows.compileDefinition(20L)).thenReturn(new WorkflowDefinitionCompiler.CompiledWorkflow(
+                Map.of(5L, armNode), Map.of(), Map.of(), Map.of("机械臂抓取", 5L), 5L, 5L));
+        when(workflows.compileDefinition(21L)).thenReturn(new WorkflowDefinitionCompiler.CompiledWorkflow(
+                Map.of(), Map.of(), Map.of(), Map.of(), 0L, 0L));
+
+        when(instances.selectById(55L)).thenReturn(instance(55L, 7L, "IN_USE"));
+        DeviceModels model = new DeviceModels();
+        model.setId(7L);
+        model.setCapabilities(JsonNodeSupport.arrayNode().add(JsonNodeSupport.objectNode().put("capabilityName", "GRAB")));
+        model.setStateMachineInterfaces(JsonNodeSupport.arrayNode()
+                .add(JsonNodeSupport.objectNode().put("name", "Interface_workflow_in").put("direction", "IN").put("interfaceType", "WORKFLOW"))
+                .add(JsonNodeSupport.objectNode().put("name", "Interface_state_out").put("direction", "OUT").put("interfaceType", "WORKFLOW")));
+        when(models.selectById(7L)).thenReturn(model);
+
+        // 1. Unbound dynamic subflow reports subflowBinding requirement and no nested device bindings yet
+        var unboundReq = service.requirements(1L, Map.of());
+        assertEquals(1, unboundReq.subflowBindings().size());
+        assertEquals("1:2", unboundReq.subflowBindings().get(0).slotId());
+        assertEquals("拿取石英管", unboundReq.subflowBindings().get(0).subFlowModelClass());
+        assertTrue(unboundReq.bindings().isEmpty());
+
+        // 2. Bound dynamic subflow expands nested DEV_NODE requirement
+        var boundReq = service.requirements(1L, Map.of("1:2", 20L));
+        assertEquals(1, boundReq.bindings().size());
+        assertEquals("1:2/20:5", boundReq.bindings().get(0).slotId());
+
+        // 3. Prepare rejects missing subflow
+        var missing = service.prepare(1L, List.of(), TaskExecutionKind.PRODUCTION, Map.of());
+        assertTrue(missing.issues().stream().anyMatch(i -> "TASK_SUBFLOW_MISSING".equals(i.code())));
+
+        // 4. Prepare rejects wrong-class subflow
+        var wrongClass = service.prepare(1L, List.of(), TaskExecutionKind.PRODUCTION, Map.of("1:2", 21L));
+        assertTrue(wrongClass.issues().stream().anyMatch(i -> "TASK_SUBFLOW_CLASS_MISMATCH".equals(i.code())));
+
+        // 5. Prepare succeeds with valid class subflow + nested device binding, and runtime resolves subFlowModelId
+        var prepared = service.prepare(1L, List.of(new TaskDeviceBindingRequest("1:2/20:5", 55L)), TaskExecutionKind.PRODUCTION, Map.of("1:2", 20L));
+        assertTrue(prepared.issues().isEmpty(), () -> "unexpected issues: " + prepared.issues());
+        assertEquals(20L, prepared.resourceMap().path("subflowBindings").path("1:2").asLong());
+
+        Task task = new Task();
+        task.setId(99L);
+        task.setFlowModelId(1L);
+        task.setResourceMap(prepared.resourceMap());
+        FlowNode subFlowNode = flowNode(100L, 1L, 2L, "SUBFLOW_NODE", null);
+        TaskStep subStep = step(200L, 100L, null);
+        assertEquals(20L, service.resolveSubFlowModelId(task, subStep, subFlowNode));
+    }
+
+    @Test
+    void workflowModelClassDescriptionRoundTripPreservesPlainDescription() {
+        String encoded = WorkflowModelDocuments.encodeStoredDescription("拿取石英管", "从料架抓取石英管");
+        assertEquals("拿取石英管", WorkflowModelDocuments.decodeFlowModelClass(encoded));
+        assertEquals("从料架抓取石英管", WorkflowModelDocuments.decodePlainDescription(encoded));
+
+        String withoutClass = WorkflowModelDocuments.encodeStoredDescription("  ", "普通描述");
+        assertEquals("普通描述", withoutClass);
+        assertEquals(null, WorkflowModelDocuments.decodeFlowModelClass(withoutClass));
+        assertEquals("普通描述", WorkflowModelDocuments.decodePlainDescription(withoutClass));
+    }
+
     private FlowNode flowNode(long id, long flowModelId, long nodeIdRef, String nodeType, Long deviceModelId) {
         FlowNode result = new FlowNode();
         result.setId(id);

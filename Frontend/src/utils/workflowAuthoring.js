@@ -10,6 +10,7 @@ export function toWorkflowModelDocument(workflow) {
     metadata: {
       flowModelId: cleaned.id ?? null,
       flowModelName: cleaned.name || '',
+      flowModelClass: cleaned.flowModelClass ? String(cleaned.flowModelClass).trim() : null,
       description: cleaned.description || '',
     },
     nodes: cleaned.nodesDef || cleaned.nodes || [],
@@ -23,6 +24,7 @@ export function toDesignerWorkflow(view = {}) {
   return {
     id: metadata.flowModelId ?? view.id ?? null,
     name: metadata.flowModelName || view.flowModelName || view.flowName || view.name || '',
+    flowModelClass: metadata.flowModelClass ?? view.flowModelClass ?? '',
     description: metadata.description ?? view.description ?? '',
     version: view.version ?? 1,
     status: view.status || 'DRAFT',

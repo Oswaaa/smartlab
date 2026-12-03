@@ -36,12 +36,21 @@ public class WorkflowModelDocument {
         return metadata == null ? null : metadata.getDescription();
     }
 
+    @JsonIgnore
+    public String flowModelClass() {
+        return metadata == null ? null : metadata.getFlowModelClass();
+    }
+
     public void flowModelId(Long id) {
         ensureMetadata().setFlowModelId(id);
     }
 
     public void flowModelName(String name) {
         ensureMetadata().setFlowModelName(name);
+    }
+
+    public void flowModelClass(String flowModelClass) {
+        ensureMetadata().setFlowModelClass(flowModelClass);
     }
 
     public void descriptionText(String description) {

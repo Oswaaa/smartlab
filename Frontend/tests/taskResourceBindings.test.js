@@ -6,11 +6,15 @@ import {
   buildBindingWorkflowView,
   buildDeviceBindings,
   buildTaskCreatePayload,
+  effectiveDeviceInstanceId,
   expandWorkflowDefinition,
+  groupBindingParameters,
   groupRequirementsByOccurrencePath,
+  isFixedDeviceBinding,
   isParameterHole,
   presentCapabilityDisplayName,
-  missingHoleCount
+  missingHoleCount,
+  missingParameterRequirements
 } from '../src/utils/taskResourceBindings.js'
 
 const definitions = {
@@ -239,4 +243,126 @@ test('presents capability displayName from the requirement, then the device mode
     [{ id: 7, capabilities: [{ capabilityName: 'HEAT', displayName: '恒温加热' }] }]
   ), '恒温加热')
   assert.equal(presentCapabilityDisplayName({ capabilityName: 'HEAT' }), 'HEAT')
+})
+
+test('groups capability parameters into required holes, optional holes, and fixed workflow values', () => {
+  const grouped = groupBindingParameters([
+    { name: 'temp1', hole: false, modelValue: 200 },
+    { name: 'time1', hole: false, modelValue: 60 },
+    { name: 'temp5', hole: true, required: false },
+    { name: 'target', hole: true, required: true },
+    { name: 'speed', hole: true },
+  ])
+  assert.deepEqual(grouped.required.map(p => p.name), ['target', 'speed'])
+  assert.deepEqual(grouped.optional.map(p => p.name), ['temp5'])
+  assert.deepEqual(grouped.fixed.map(p => p.name), ['temp1', 'time1'])
+})
+
+test('lists each node and its unfilled required parameters for direct localization', () => {
+  const requirements = [
+    {
+      slotId: '1:1',
+      nodeName: '加热节点1',
+      capabilityParameters: [
+        { name: 'temp1', displayName: '目标温度1', hole: false, modelValue: 200 },
+        { name: 'temp5', displayName: '目标温度5', hole: true, required: false },
+        { name: 'target', displayName: '目标脉冲位置', hole: true, required: true },
+      ]
+    },
+    {
+      slotId: '1:2',
+      nodeName: '加热节点2',
+      capabilityParameters: [
+        { name: 'speed', displayName: '速度', hole: true, required: true },
+      ]
+    }
+  ]
+  const missing = missingParameterRequirements(requirements, { '1:1': { target: 0 }, '1:2': {} })
+  assert.equal(missing.length, 1)
+  assert.equal(missing[0].requirement.slotId, '1:2')
+  assert.deepEqual(missing[0].missingParameters.map(p => p.name), ['speed'])
+})
+
+test('locks workflow-fixed device instances during task creation even if selections omit or override them', () => {
+  const requirements = [
+    { slotId: '1:1', deviceModelId: 7, fixedDeviceInstanceId: 55 },
+    { slotId: '1:2', deviceModelId: 7, fixedDeviceInstanceId: null },
+  ]
+  assert.equal(isFixedDeviceBinding(requirements[0]), true)
+  assert.equal(isFixedDeviceBinding(requirements[1]), false)
+  assert.equal(effectiveDeviceInstanceId(requirements[0], { '1:1': 99 }), 55)
+  assert.equal(effectiveDeviceInstanceId(requirements[0], {}), 55)
+  assert.equal(effectiveDeviceInstanceId(requirements[1], { '1:2': 88 }), 88)
+  assert.equal(effectiveDeviceInstanceId(requirements[1], {}), null)
+
+  const bindings = buildDeviceBindings(requirements, { '1:1': 99, '1:2': 88 }, {})
+  assert.deepEqual(bindings, [
+    { slotId: '1:1', deviceInstanceId: 55 },
+    { slotId: '1:2', deviceInstanceId: 88 },
+  ])
+})
+
+test('expands dynamic subflow slots only when bound and includes subflowBindings in create payload', async () => {
+  const definitions = {
+    1: {
+      id: 1,
+      flowModelName: '主流程',
+      nodes: [
+        {
+          nodeIdRef: 2,
+          name: '拿取石英管',
+          nodeType: 'SUBFLOW_NODE',
+          subFlowModelId: null,
+          subFlowModelClass: '拿取石英管',
+        }
+      ],
+      interfaceConnections: [],
+      portConnections: [],
+    },
+    20: {
+      id: 20,
+      flowModelName: '拿取(1,2)石英管',
+      flowModelClass: '拿取石英管',
+      nodes: [
+        {
+          nodeIdRef: 5,
+          name: '机械臂',
+          nodeType: 'DEV_NODE',
+          deviceModelId: 7,
+          capability: { capabilityName: 'GRAB' }
+        }
+      ],
+      interfaceConnections: [],
+      portConnections: [],
+    }
+  }
+  const loader = async id => definitions[Number(id)]
+
+  const unbound = await expandWorkflowDefinition(1, loader, {})
+  assert.equal(unbound.groups.length, 1)
+  assert.equal(unbound.groups[0].nodes[0].isDynamicSubflow, true)
+  assert.equal(unbound.groups[0].nodes[0].subflowSlotId, '1:2')
+  assert.equal(unbound.groups[0].nodes[0].childGroupKey, undefined)
+  assert.equal(unbound.deviceRoutes.length, 0)
+
+  const bound = await expandWorkflowDefinition(1, loader, { '1:2': 20 })
+  assert.equal(bound.groups.length, 2)
+  assert.equal(bound.groups[0].nodes[0].boundSubFlowModelId, 20)
+  assert.ok(bound.groups[0].nodes[0].childGroupKey)
+  assert.equal(bound.deviceRoutes.length, 1)
+  assert.equal(bound.deviceRoutes[0].bindingKey, '1:2/20:5')
+
+  const payload = buildTaskCreatePayload(
+    {
+      taskName: '测试动态子流程任务',
+      flowModelId: 1,
+      resourceBindings: { '1:2/20:5': 55 },
+      subflowBindings: { '1:2': 20 },
+      parameterBindings: {},
+      taskConstraints: [],
+    },
+    [{ slotId: '1:2/20:5', deviceModelId: 7 }]
+  )
+  assert.deepEqual(payload.subflowBindings, { '1:2': 20 })
+  assert.deepEqual(payload.deviceBindings, [{ slotId: '1:2/20:5', deviceInstanceId: 55 }])
 })

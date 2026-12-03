@@ -104,6 +104,27 @@ public class WorkflowController {
         return ApiResponse.ok(resourceService.requirements(id));
     }
 
+    @PostMapping("/{id}/requirements")
+    public ApiResponse<WorkflowResourceRequirementsResponse> requirementsWithSubflows(
+            @PathVariable Long id,
+            @RequestBody(required = false) Map<String, Object> body) {
+        workflowService.requireExecutableDefinition(id);
+        Map<String, Long> subflowBindings = new java.util.LinkedHashMap<>();
+        if (body != null && body.get("subflowBindings") instanceof Map<?, ?> rawMap) {
+            rawMap.forEach((k, v) -> {
+                if (k != null && v instanceof Number num && num.longValue() > 0) {
+                    subflowBindings.put(String.valueOf(k), num.longValue());
+                } else if (k != null && v instanceof String s && !s.isBlank()) {
+                    try {
+                        long parsed = Long.parseLong(s.trim());
+                        if (parsed > 0) subflowBindings.put(String.valueOf(k), parsed);
+                    } catch (NumberFormatException ignored) {}
+                }
+            });
+        }
+        return ApiResponse.ok(resourceService.requirements(id, subflowBindings));
+    }
+
     @GetMapping("/detail/{id}")
     public ApiResponse<WorkflowViewResponse> detail(@PathVariable Long id) {
         WorkflowDetailResponse definition = workflowService.getDefinition(id);

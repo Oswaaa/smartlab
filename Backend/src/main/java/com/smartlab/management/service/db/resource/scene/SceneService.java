@@ -52,6 +52,30 @@ public class SceneService {
     }
 
     @Transactional(rollbackFor = Exception.class)
+    public SceneMain saveScadaScene(SceneMain scene, List<SceneDetail> details) {
+        if (scene == null) {
+            throw new IllegalArgumentException("组态画面不能为空");
+        }
+        SceneMain saved = saveScene(scene);
+        sceneDetailMapper.delete(Wrappers.<SceneDetail>lambdaQuery().eq(SceneDetail::getSceneId, saved.getId()));
+        if (details != null && !details.isEmpty()) {
+            OffsetDateTime now = OffsetDateTime.now();
+            for (SceneDetail detail : details) {
+                if (detail == null || detail.getDeviceInstanceId() == null) continue;
+                SceneDetail row = new SceneDetail();
+                row.setSceneId(saved.getId());
+                row.setDeviceInstanceId(detail.getDeviceInstanceId());
+                row.setPosX(detail.getPosX());
+                row.setPosY(detail.getPosY());
+                row.setPosZ(detail.getPosZ() == null ? 0.0 : detail.getPosZ());
+                row.setCreateTime(now);
+                sceneDetailMapper.insert(row);
+            }
+        }
+        return saved;
+    }
+
+    @Transactional(rollbackFor = Exception.class)
     public void deleteScene(Long id) {
         sceneDetailMapper.delete(Wrappers.<SceneDetail>lambdaQuery().eq(SceneDetail::getSceneId, id));
         sceneMainMapper.deleteById(id);

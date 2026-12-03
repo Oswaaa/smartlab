@@ -182,7 +182,7 @@
       </div>
     </div>
 
-    <TaskCreateDrawer ref="createFormRef" v-model="createDrawerVisible" :form="createForm" :workflows="executableProcessTemplates" :loading-workflows="loadingWorkflows" :requirements="selectedWorkflowRequirements" :groups="selectedWorkflowGroups" :errors="selectedWorkflowErrors" :instances="deviceInstances" :models="deviceModels" :preflight-result="preflightResult" :preflighting="preflighting" :creating="creating" :constraint-reviews="taskConstraintReviews" @update:task-name="createForm.taskName = $event" @update:flow-model-id="handleTemplateChange" @update:resource-bindings="updateResourceBindings" @update:parameter-bindings="updateParameterBindings" @edit-constraint="openTaskConstraint" @remove-constraint="removeTaskConstraint" @preflight="runPreflight" @submit="submitCreateTask" />
+    <TaskCreateDrawer ref="createFormRef" v-model="createDrawerVisible" :form="createForm" :workflows="executableProcessTemplates" :loading-workflows="loadingWorkflows" :requirements="selectedWorkflowRequirements" :subflow-requirements="selectedWorkflowSubflowRequirements" :groups="selectedWorkflowGroups" :errors="selectedWorkflowErrors" :instances="deviceInstances" :models="deviceModels" :preflight-result="preflightResult" :preflighting="preflighting" :creating="creating" :constraint-reviews="taskConstraintReviews" @update:task-name="createForm.taskName = $event" @update:flow-model-id="handleTemplateChange" @update:resource-bindings="updateResourceBindings" @update:subflow-bindings="updateSubflowBindings" @update:parameter-bindings="updateParameterBindings" @edit-constraint="openTaskConstraint" @remove-constraint="removeTaskConstraint" @preflight="runPreflight" @submit="submitCreateTask" />
 
     <el-dialog
       v-model="taskConstraintDialogVisible"
@@ -223,10 +223,14 @@ import {
   buildBindingWorkflowView,
   buildDeviceBindings,
   buildTaskCreatePayload,
+  effectiveDeviceInstanceId,
   expandWorkflowDefinition,
-  missingHoleCount
+  isFixedDeviceBinding,
+  missingHoleCount,
+  missingParameterRequirements,
+  normalizeSubflowBindingsMap
 } from '../../../utils/taskResourceBindings.js'
-import { filterExecutableWorkflows, isExecutableWorkflow } from '../../../utils/workflowExecution.js'
+import { countDistinctBoundDeviceInstances, filterExecutableWorkflows, isExecutableWorkflow } from '../../../utils/workflowExecution.js'
 import { taskApi } from '../../../services/taskApi.js'
 import { workflowApi } from '../../../services/workflowApi.js'
 import { workflowModelDisplayName } from '../../../utils/workflowAuthoring.js'
@@ -329,6 +333,7 @@ const executableProcessTemplates = computed(() => filterExecutableWorkflows(proc
 // Drawer state
 const createDrawerVisible = ref(false)
 const workflowRequirementsByFlow = ref<Record<string, any[]>>({})
+const workflowSubflowRequirementsByFlow = ref<Record<string, any[]>>({})
 const preflightResult = ref<any>(null)
 const preflighting = ref(false)
 const createFormRef = ref<any>()
@@ -337,6 +342,7 @@ const createForm = ref({
   flowModelId: null as number | null,
   executionKind: 'PRODUCTION',
   resourceBindings: {} as Record<string, number | null>,
+  subflowBindings: {} as Record<string, number | null>,
   parameterBindings: {} as Record<string, Record<string, unknown>>,
   taskConstraints: [] as any[]
 })
@@ -348,19 +354,35 @@ const workflowGroups = ref<Record<string, any[]>>({})
 const workflowNodes = ref<Record<string, any[]>>({})
 const workflowErrors = ref<Record<string, string[]>>({})
 const workflowDefinitions = ref<Record<string, any>>({})
+const activeTaskExpandedGroups = ref<any[] | null>(null)
 const selectedWorkflowRequirements = computed(() => createForm.value.flowModelId == null ? [] : workflowRequirementsByFlow.value[String(createForm.value.flowModelId)] || [])
+const selectedWorkflowSubflowRequirements = computed(() => createForm.value.flowModelId == null ? [] : workflowSubflowRequirementsByFlow.value[String(createForm.value.flowModelId)] || [])
 const selectedWorkflowGroups = computed(() => createForm.value.flowModelId == null ? [] : workflowGroups.value[String(createForm.value.flowModelId)] || [])
 const selectedWorkflowErrors = computed(() => createForm.value.flowModelId == null ? [] : workflowErrors.value[String(createForm.value.flowModelId)] || [])
 const activeDeviceRoutes = computed(() => activeTask.value == null ? [] : (workflowRequirementsByFlow.value[String(activeTask.value.flowModelId)] || []).map(requirement => {
-  const deviceInstanceId = activeTask.value?.resourceMap?.deviceBindings?.[requirement.slotId]?.deviceInstanceId
-  return { ...requirement, bindingKey: requirement.slotId, deviceInstanceId, instanceName: getInstanceName(deviceInstanceId), deviceModelName: getModelName(requirement.deviceModelId) }
+  const taskBinding = activeTask.value?.resourceMap?.deviceBindings?.[requirement.slotId]
+  const deviceInstanceId = taskBinding?.deviceInstanceId
+  return {
+    ...requirement,
+    bindingKey: requirement.slotId,
+    deviceInstanceId,
+    boundCapabilityParameters: taskBinding?.capabilityParameters || {},
+    instanceName: getInstanceName(deviceInstanceId),
+    deviceModelName: getModelName(requirement.deviceModelId),
+  }
 }))
 const activeWorkflowDefinition = computed(() => activeTask.value == null ? null : workflowDefinitions.value[String(activeTask.value.flowModelId)] || null)
-const activeWorkflowGroups = computed(() => activeTask.value == null ? [] : workflowGroups.value[String(activeTask.value.flowModelId)] || [])
+const activeWorkflowGroups = computed(() => {
+  if (activeTaskExpandedGroups.value) return activeTaskExpandedGroups.value
+  return activeTask.value == null ? [] : workflowGroups.value[String(activeTask.value.flowModelId)] || []
+})
 const selectedTaskResources = computed(() => {
   const seen = new Set()
   return selectedWorkflowRequirements.value
-    .map(requirement => ({...requirement, bindingKey: requirement.slotId, deviceInstanceId: createForm.value.resourceBindings[requirement.slotId], instanceName: getInstanceName(createForm.value.resourceBindings[requirement.slotId])}))
+    .map(requirement => {
+      const instanceId = effectiveDeviceInstanceId(requirement, createForm.value.resourceBindings)
+      return { ...requirement, bindingKey: requirement.slotId, deviceInstanceId: instanceId, instanceName: getInstanceName(instanceId) }
+    })
     .filter(item => {
       const id = item.deviceInstanceId
       if (!id || seen.has(id)) return false
@@ -392,7 +414,25 @@ async function runPreflight() {
     return
   }
   if (unresolvedTaskConstraintReviews.value) return ElMessage.warning('请先复核受设备绑定变更影响的任务约束')
-  const missingRequirements = selectedWorkflowRequirements.value.filter(requirement => !createForm.value.resourceBindings[requirement.slotId])
+  const missingSubflows = selectedWorkflowSubflowRequirements.value.filter(requirement => {
+    const chosen = createForm.value.subflowBindings?.[requirement.slotId]
+    return chosen == null || Number(chosen) <= 0
+  })
+  if (missingSubflows.length) {
+    preflightResult.value = {
+      ready: false,
+      message: `还有 ${missingSubflows.length} 个动态子流程未选择`,
+      issues: missingSubflows.map(requirement => ({
+        code: 'TASK_SUBFLOW_MISSING',
+        elementId: requirement.slotId,
+        message: `${requirement.occurrencePath || requirement.nodeName} 未选择子流程（类别：${requirement.subFlowModelClass || '任意'}）`,
+        suggestion: '点击节点选择该类别下已启用的子流程',
+        blocking: true
+      }))
+    }
+    return
+  }
+  const missingRequirements = selectedWorkflowRequirements.value.filter(requirement => !effectiveDeviceInstanceId(requirement, createForm.value.resourceBindings))
   if (missingRequirements.length) {
     preflightResult.value = {
       ready: false,
@@ -407,17 +447,19 @@ async function runPreflight() {
     }
     return
   }
-  const missingHoles = missingHoleCount(selectedWorkflowRequirements.value, createForm.value.parameterBindings || {})
-  if (missingHoles) {
+  const missingParamEntries = missingParameterRequirements(selectedWorkflowRequirements.value, createForm.value.parameterBindings || {})
+  if (missingParamEntries.length) {
+    const missingHoles = missingParamEntries.reduce((sum, entry) => sum + entry.missingParameters.length, 0)
     preflightResult.value = {
       ready: false,
-      message: `还有 ${missingHoles} 个能力参数未填写`,
-      issues: [{
+      message: `还有 ${missingHoles} 个能力参数未填写（涉及 ${missingParamEntries.length} 个节点）`,
+      issues: missingParamEntries.map(({ requirement, missingParameters }) => ({
         code: 'TASK_BINDING_PARAM_MISSING',
-        message: '请填写设备节点中流程未写死的能力参数',
-        suggestion: '在绑定面板中填写空洞参数',
+        elementId: requirement.slotId,
+        message: `${requirement.occurrencePath || requirement.nodeName} 缺少必填能力参数：${missingParameters.map((p: any) => p.displayName || p.name).join('、')}`,
+        suggestion: '点击右侧「定位节点」跳转到对应节点填写',
         blocking: true
-      }]
+      }))
     }
     return
   }
@@ -432,6 +474,7 @@ async function runPreflight() {
         createForm.value.resourceBindings,
         createForm.value.parameterBindings
       ),
+      subflowBindings: normalizeSubflowBindingsMap(createForm.value.subflowBindings || {}),
       taskConstraints: createForm.value.taskConstraints || []
     }
     const response = await taskApi.preflight(payload)
@@ -448,30 +491,64 @@ async function runPreflight() {
 const handleTemplateChange = async (value: number | null) => {
   createForm.value.flowModelId = value
   createForm.value.resourceBindings = {}
+  createForm.value.subflowBindings = {}
   createForm.value.parameterBindings = {}
   createForm.value.taskConstraints = []
   taskConstraintReviews.value = []
   preflightResult.value = null
   if (value == null) return
-  await loadWorkflowRoutes(value)
-  for (const requirement of workflowRequirementsByFlow.value[String(value)] || []) createForm.value.resourceBindings[requirement.slotId] = null
+  await loadWorkflowRoutes(value, {}, true)
+  for (const requirement of workflowRequirementsByFlow.value[String(value)] || []) {
+    createForm.value.resourceBindings[requirement.slotId] = isFixedDeviceBinding(requirement)
+      ? Number(requirement.fixedDeviceInstanceId)
+      : null
+  }
+}
+
+const updateSubflowBindings = async (next: Record<string, number | null>) => {
+  createForm.value.subflowBindings = { ...next }
+  preflightResult.value = null
+  const flowModelId = createForm.value.flowModelId
+  if (flowModelId == null) return
+  try {
+    await loadWorkflowRoutes(flowModelId, createForm.value.subflowBindings, true)
+    const nextResourceBindings: Record<string, number | null> = {}
+    for (const requirement of workflowRequirementsByFlow.value[String(flowModelId)] || []) {
+      if (isFixedDeviceBinding(requirement)) {
+        nextResourceBindings[requirement.slotId] = Number(requirement.fixedDeviceInstanceId)
+      } else if (Object.prototype.hasOwnProperty.call(createForm.value.resourceBindings, requirement.slotId)) {
+        nextResourceBindings[requirement.slotId] = createForm.value.resourceBindings[requirement.slotId]
+      } else {
+        nextResourceBindings[requirement.slotId] = null
+      }
+    }
+    createForm.value.resourceBindings = nextResourceBindings
+  } catch (error: any) {
+    ElMessage.error(error?.message || '展开动态子流程失败')
+  }
 }
 
 const updateResourceBindings = (next: Record<string, number | null>) => {
-  const changed = JSON.stringify(createForm.value.resourceBindings) !== JSON.stringify(next)
+  const lockedNext: Record<string, number | null> = { ...next }
+  for (const requirement of selectedWorkflowRequirements.value) {
+    if (isFixedDeviceBinding(requirement)) {
+      lockedNext[requirement.slotId] = Number(requirement.fixedDeviceInstanceId)
+    }
+  }
+  const changed = JSON.stringify(createForm.value.resourceBindings) !== JSON.stringify(lockedNext)
   if (changed && createForm.value.taskConstraints.length) {
     const previousReviewCount = taskConstraintReviews.value.filter(Boolean).length
     taskConstraintReviews.value = reviewTaskConstraintsAfterBindingChange(
       createForm.value.taskConstraints,
       createForm.value.resourceBindings,
-      next,
+      lockedNext,
       taskConstraintReviews.value
     )
     if (taskConstraintReviews.value.filter(Boolean).length > previousReviewCount) {
       ElMessage.warning('设备实例绑定已变更，受影响的任务约束已保留并标记为需要复核')
     }
   }
-  createForm.value.resourceBindings = next
+  createForm.value.resourceBindings = lockedNext
   preflightResult.value = null
 }
 
@@ -520,7 +597,7 @@ const fetchTasks = async (silent = false) => {
       tasks.value = pageData.records || []
       taskTotal.value = pageData.total || 0
       lastUpdatedAt.value = new Date().toLocaleTimeString('zh-CN', { hour12: false })
-      await Promise.all([...new Set(tasks.value.map(task => task.flowModelId).filter(Boolean))].map(loadWorkflowRoutes))
+      await Promise.all([...new Set(tasks.value.map(task => task.flowModelId).filter(Boolean))].map(id => loadWorkflowRoutes(id)))
     } else if (!silent) {
       ElMessage.error(res.data?.message || '加载任务列表失败')
     }
@@ -561,16 +638,19 @@ const workflowDetail = async (flowModelId: number) => {
   return res.data.data
 }
 
-const loadWorkflowRoutes = async (flowModelId: number) => {
+const loadWorkflowRoutes = async (flowModelId: number, subflowBindings: Record<string, number | null> = {}, force = false) => {
   const key = String(flowModelId)
-  if (Object.prototype.hasOwnProperty.call(workflowDeviceRoutes.value,key)) return
+  if (!force && Object.prototype.hasOwnProperty.call(workflowDeviceRoutes.value, key)) return
+  const normalizedSubflows = normalizeSubflowBindingsMap(subflowBindings)
   const [expanded, requirementsResponse] = await Promise.all([
-    expandWorkflowDefinition(flowModelId, workflowDetail),
-    workflowApi.requirements(flowModelId)
+    expandWorkflowDefinition(flowModelId, workflowDetail, normalizedSubflows),
+    workflowApi.requirements(flowModelId, normalizedSubflows)
   ])
   if (!requirementsResponse.data?.success) throw new Error(requirementsResponse.data?.message || '加载设备绑定要求失败')
   const requirements = requirementsResponse.data.data?.bindings || []
+  const subflowRequirements = requirementsResponse.data.data?.subflowBindings || []
   workflowRequirementsByFlow.value[key] = requirements
+  workflowSubflowRequirementsByFlow.value[key] = subflowRequirements
   workflowGroups.value[key] = expanded.groups
   workflowDeviceRoutes.value[key] = expanded.deviceRoutes
   workflowNodes.value[key] = expanded.workflowNodes
@@ -644,14 +724,9 @@ const getNodeName = (row: any) => {
 }
 
 const getBoundDevicesText = (row: any) => {
-  const flowId = String(row.flowModelId)
-  const routes = workflowDeviceRoutes.value[flowId]
-  if (routes && routes.length > 0) {
-    return `${routes.length} 台设备`
-  }
-  const reqs = workflowRequirementsByFlow.value[flowId]
-  if (reqs && reqs.length > 0) {
-    return `${reqs.length} 台设备`
+  const distinctCount = countDistinctBoundDeviceInstances(row)
+  if (distinctCount > 0) {
+    return `${distinctCount} 台设备`
   }
   return null
 }
@@ -691,11 +766,23 @@ const getStatusLabel = (status: string) => {
 
 const openTaskDetail = (row: TaskInstance) => {
   activeTask.value = row
+  activeTaskExpandedGroups.value = null
   nodeSnapshots.value = []
   executionLogs.value = []
   effectiveConstraintView.value = null
   latestDetailLogId = 0
   monitorDrawerVisible.value = true
+
+  const taskSubflows = normalizeSubflowBindingsMap(row.resourceMap?.subflowBindings || {})
+  if (row.flowModelId && Object.keys(taskSubflows).length) {
+    expandWorkflowDefinition(row.flowModelId, workflowDetail, taskSubflows)
+      .then(expanded => {
+        if (activeTask.value?.id === row.id) {
+          activeTaskExpandedGroups.value = expanded.groups
+        }
+      })
+      .catch(() => {})
+  }
   
   fetchLogsAndSnapshots()
   fetchEffectiveConstraints(row.id)
@@ -983,7 +1070,7 @@ const openCreateDrawer = () => {
     ElMessage.warning('当前没有已启用的工作流，请先在流程设计器中保存并启用流程')
     return
   }
-  createForm.value = { taskName: '', flowModelId: null, executionKind: 'PRODUCTION', resourceBindings: {}, parameterBindings: {}, taskConstraints: [] }
+  createForm.value = { taskName: '', flowModelId: null, executionKind: 'PRODUCTION', resourceBindings: {}, subflowBindings: {}, parameterBindings: {}, taskConstraints: [] }
   taskConstraintReviews.value = []
   createDrawerVisible.value = true
   nextTick(() => {
@@ -994,7 +1081,7 @@ const openCreateDrawer = () => {
 const openTaskConstraint = (index?:number) => {
   if (!createForm.value.flowModelId) return ElMessage.warning('请先选择关联流程')
   if (selectedWorkflowErrors.value.length) return ElMessage.error('流程模型存在设备接口连接错误，不能配置任务约束')
-  if (selectedWorkflowRequirements.value.some(requirement => !createForm.value.resourceBindings[requirement.slotId])) return ElMessage.warning('请先完成全部设备实例绑定')
+  if (selectedWorkflowRequirements.value.some(requirement => !effectiveDeviceInstanceId(requirement, createForm.value.resourceBindings))) return ElMessage.warning('请先完成全部设备实例绑定')
   editingTaskConstraintIndex.value = typeof index === 'number' ? index : null
   taskConstraintDialogVisible.value = true
 }
@@ -1029,9 +1116,15 @@ const submitCreateTask = async () => {
     const selectedWorkflow = processTemplates.value.find(item => item.id === Number(createForm.value.flowModelId))
     if (!isExecutableWorkflow(selectedWorkflow)) throw new Error('请选择已启用的工作流；草稿流程不能创建任务')
     if (selectedWorkflowErrors.value.length) throw new Error('流程模型存在设备接口连接错误，请先修复流程模型')
+    for (const subflowReq of selectedWorkflowSubflowRequirements.value) {
+      const chosen = createForm.value.subflowBindings?.[subflowReq.slotId]
+      if (chosen == null || Number(chosen) <= 0) {
+        throw new Error(`请为${subflowReq.occurrencePath || subflowReq.nodeName}选择子流程`)
+      }
+    }
     for (const requirement of selectedWorkflowRequirements.value) {
-      const instanceId = Number(createForm.value.resourceBindings[requirement.slotId])
-      if (!Number.isInteger(instanceId) || instanceId <= 0) throw new Error(`请为${requirement.occurrencePath || requirement.nodeName}绑定设备实例`)
+      const instanceId = effectiveDeviceInstanceId(requirement, createForm.value.resourceBindings)
+      if (!instanceId) throw new Error(`请为${requirement.occurrencePath || requirement.nodeName}绑定设备实例`)
     }
     if (missingHoleCount(selectedWorkflowRequirements.value, createForm.value.parameterBindings || {})) {
       throw new Error('请填写全部能力参数空洞')

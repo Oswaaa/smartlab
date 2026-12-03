@@ -28,12 +28,42 @@ public final class WorkflowModelDocuments {
         return document;
     }
 
+    private static final String CLASS_PREFIX = "[[class:";
+    private static final String CLASS_SUFFIX = "]]";
+
+    public static String encodeStoredDescription(String flowModelClass, String description) {
+        String cls = flowModelClass == null ? "" : flowModelClass.trim();
+        String desc = description == null ? "" : description;
+        if (cls.isEmpty()) return description;
+        String safeCls = cls.replace(CLASS_SUFFIX, "");
+        return desc.isEmpty() ? CLASS_PREFIX + safeCls + CLASS_SUFFIX : CLASS_PREFIX + safeCls + CLASS_SUFFIX + "\n" + desc;
+    }
+
+    public static String decodeFlowModelClass(String stored) {
+        if (stored == null || !stored.startsWith(CLASS_PREFIX)) return null;
+        int end = stored.indexOf(CLASS_SUFFIX, CLASS_PREFIX.length());
+        if (end <= CLASS_PREFIX.length()) return null;
+        String cls = stored.substring(CLASS_PREFIX.length(), end).trim();
+        return cls.isEmpty() ? null : cls;
+    }
+
+    public static String decodePlainDescription(String stored) {
+        if (stored == null || !stored.startsWith(CLASS_PREFIX)) return stored;
+        int end = stored.indexOf(CLASS_SUFFIX, CLASS_PREFIX.length());
+        if (end < 0) return stored;
+        String rest = stored.substring(end + CLASS_SUFFIX.length());
+        if (rest.startsWith("\r\n")) rest = rest.substring(2);
+        else if (rest.startsWith("\n")) rest = rest.substring(1);
+        return rest;
+    }
+
     public static WorkflowModelDocument copy(WorkflowModelDocument input) {
         if (input == null) return null;
         WorkflowModelDocument copy = new WorkflowModelDocument();
         WorkflowModelMetadata metadata = input.getMetadata() == null ? new WorkflowModelMetadata() : input.getMetadata();
         copy.flowModelId(metadata.getFlowModelId());
         copy.flowModelName(metadata.getFlowModelName());
+        copy.flowModelClass(metadata.getFlowModelClass());
         copy.descriptionText(metadata.getDescription());
         copy.setNodes(input.getNodes() == null ? null : input.getNodes().deepCopy());
         copy.setInterfaceConnections(input.getInterfaceConnections() == null ? null : input.getInterfaceConnections().deepCopy());
@@ -79,6 +109,7 @@ public final class WorkflowModelDocuments {
         if (detail != null) {
             document.flowModelId(detail.getId());
             document.flowModelName(detail.getName());
+            document.flowModelClass(detail.getFlowModelClass());
             document.descriptionText(detail.getDescription());
             document.setNodes(sanitize(detail.getNodesDef()));
             document.setInterfaceConnections(sanitize(detail.getInterfaceConnections()));
@@ -96,6 +127,7 @@ public final class WorkflowModelDocuments {
         if (document == null) return detail;
         detail.setId(document.flowModelId());
         detail.setName(document.flowModelName());
+        detail.setFlowModelClass(document.flowModelClass());
         detail.setDescription(document.descriptionText());
         detail.setNodesDef(arrayOrEmpty(document.getNodes()));
         detail.setInterfaceConnections(arrayOrEmpty(document.getInterfaceConnections()));
@@ -140,7 +172,8 @@ public final class WorkflowModelDocuments {
         if (model == null) return summary;
         summary.setId(model.getId());
         summary.setFlowModelName(model.getFlowName());
-        summary.setDescription(model.getDescription());
+        summary.setFlowModelClass(decodeFlowModelClass(model.getDescription()));
+        summary.setDescription(decodePlainDescription(model.getDescription()));
         summary.setVersion(model.getVersion());
         summary.setStatus(model.getStatus());
         summary.setPredecessorId(model.getPredecessorId());

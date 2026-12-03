@@ -143,6 +143,10 @@ public class WorkflowTriggerPathSimulator {
         }
         SimulationContext context = state.simulationContext;
         long subflowId = node.path("subFlowModelId").asLong(0);
+        String subFlowClass = node.path("subFlowModelClass").asText("").trim();
+        if (subflowId <= 0 && !subFlowClass.isEmpty()) {
+            return SubflowExpansion.success(List.of(state));
+        }
         if (context == null || context.subflowResolver() == null || subflowId <= 0) {
             return SubflowExpansion.failed(issue("SIM_TRIGGER_SUBFLOW", String.valueOf(event.nodeIdRef()),
                     workflow.nodeName(event.nodeIdRef()) + " 无法解析子流程定义", "为子流程节点指定可模拟的已保存流程"));

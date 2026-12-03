@@ -63,6 +63,7 @@
                       </template>
                     </span>
                     <div v-if="data.type === 'workflow'" class="t-row-right">
+                      <span v-if="data.flowModelClass" class="t-badge class-badge" :title="data.flowModelClass">{{ data.flowModelClass }}</span>
                       <span class="t-badge">{{ data.versionLabel }}</span>
                       <span class="t-badge" :class="data.status === 'ACTIVE' ? 'is-active' : 'is-draft'">{{ data.statusLabel }}</span>
                     </div>
@@ -82,12 +83,12 @@
         <div class="canvas-commandbar">
           <div class="island-left">
             <div class="flow-title-row">
-              <strong :class="{ 'is-missing-name': nameMissing }">{{ form.name || '未填写流程名称' }}</strong>
+              <strong :class="{ 'is-missing-name': nameMissing }" :title="form.name">{{ form.name || '未填写流程名称' }}</strong>
               <span class="status-chip" :class="form.status === 'ACTIVE' ? 'is-active' : 'is-draft'">
                 <i class="chip-dot"></i>{{ form.status === 'ACTIVE' ? '已启用' : '草稿' }}
               </span>
               <span class="meta-chip">V{{ form.version }}</span>
-              <span class="stats-chip">{{ form.nodesDef.length }} 节点 · {{ nodeConnections.length }} 连接</span>
+              <span v-if="isViewingHistoricalVersion" class="history-tag-mini">历史</span>
               <span v-if="validationSummary.errors" class="error-badge">{{ validationSummary.errors }} 错误</span>
               <span v-if="dirty" class="dirty-mark">未保存</span>
             </div>
@@ -98,7 +99,7 @@
               <el-icon><Plus /></el-icon><span>新建</span>
             </button>
             <button type="button" class="btn-aliyun" :disabled="generating || draftSaving || publishSaving || copySaving" @click="generateFromPrompt">{{ generating ? '生成中' : '用自然语言生成' }}</button>
-            <button v-if="form.id && !isEditing" type="button" class="btn-aliyun" @click="startEditing">编辑</button>
+            <button v-if="form.id && !isEditing && !isViewingHistoricalVersion" type="button" class="btn-aliyun" @click="startEditing">编辑</button>
             <button v-if="canEdit" type="button" class="btn-aliyun" :disabled="!form.nodesDef.length" @click="clearCanvas">清空</button>
             <button type="button" class="btn-aliyun" :disabled="checking || draftSaving || publishSaving || copySaving" @click="runValidation">{{ checking ? '校验中' : (checkCurrent ? '重新校验' : '校验') }}</button>
             <button type="button" class="btn-aliyun" :disabled="generating || draftSaving || publishSaving || copySaving || checking" @click="triggerImportWorkflow">导入</button>
@@ -133,7 +134,10 @@
           </div>
           <div class="canvas-floating-controls">
             <span class="control-bar-label">功能节点</span>
-            <div class="control-btn-group"><button v-for="item in palette" :key="item.type" class="flow-control-tool" :disabled="!canEdit" :draggable="canEdit" @dragstart="drag($event,{kind:'function',type:item.type})" @click="addResource({kind:'function',type:item.type})"><span class="tool-icon" :class="item.type.toLowerCase()">{{ item.glyph }}</span><span class="tool-name">{{ item.label }}</span></button></div>
+            <div class="control-btn-group">
+              <button v-for="item in palette" :key="item.type" class="flow-control-tool" :disabled="!canEdit" :draggable="canEdit" @dragstart="drag($event,{kind:'function',type:item.type})" @click="addResource({kind:'function',type:item.type})"><span class="tool-icon" :class="item.type.toLowerCase()">{{ item.glyph }}</span><span class="tool-name">{{ item.label }}</span></button>
+              <button class="flow-control-tool" :disabled="!canEdit" :draggable="canEdit" title="添加按类别动态选择的子流程槽位" @dragstart="drag($event,{kind:'subflow-slot'})" @click="addResource({kind:'subflow-slot'})"><span class="tool-icon subflow">❏</span><span class="tool-name">子流程槽位</span></button>
+            </div>
           </div>
           <VueFlow v-model:nodes="flowNodes" v-model:edges="flowEdges" class="workflow-flow" :nodes-draggable="canEdit" :nodes-connectable="canEdit" :min-zoom="0.35" :max-zoom="1.8" :snap-to-grid="false" :edge-types="edgeTypes" :default-edge-options="defaultEdgeOptions" :delete-key-code="null" :fit-view-on-init="true" @connect="connectNodes" @connect-start="beginCanvasConnection" @connect-end="endCanvasConnection" @node-click="selectCanvasNode" @pane-click="clearSelection" @node-drag="snapDraggedNode" @node-drag-stop="onNodeDragStop" @edge-click="selectEdge" @edges-delete="removeDeletedEdges">
             <Background id="grid-lines" variant="lines" pattern-color="#f3f5f8" :gap="8" :size="1" />
@@ -143,7 +147,7 @@
               </ControlButton>
             </Controls>
             <template #node-workflow="slotProps">
-              <WorkflowCanvasNode :node="nodeByName(slotProps.data.nodeName)" :selected="slotProps.selected" :issues="nodeIssues(slotProps.data.nodeName)" :device-model-name="modelById(nodeByName(slotProps.data.nodeName)?.deviceModelId)?.modelName || ''" :device-capabilities="capabilitiesForCanvasNode(slotProps.data.nodeName)" :hide-port-tooltips="connectionInProgress" />
+              <WorkflowCanvasNode :node="nodeByName(slotProps.data.nodeName)" :selected="slotProps.selected" :issues="nodeIssues(slotProps.data.nodeName)" :device-model-name="modelById(nodeByName(slotProps.data.nodeName)?.deviceModelId)?.modelName || ''" :subflow-label="subflowLabelForCanvasNode(slotProps.data.nodeName)" :device-capabilities="capabilitiesForCanvasNode(slotProps.data.nodeName)" :overlay="designerOverlayForNode(slotProps.data.nodeName)" :hide-port-tooltips="connectionInProgress" />
             </template>
             <template #edge-workflow="edgeProps">
               <WorkflowCanvasEdge v-bind="edgeProps" :hide-tooltips="connectionInProgress" />
@@ -160,7 +164,7 @@
         <footer class="canvas-statusbar">
           <span><i class="legend-line workflow"></i>执行流</span>
           <span><i class="legend-line data"></i>数据流</span>
-          <span class="status-grow">拖动节点连接点建立关系 · 滚轮缩放画布</span>
+          <span class="status-grow">{{ form.nodesDef.length }} 节点 · {{ nodeConnections.length }} 连接 · 拖动节点连接点建立关系</span>
           <span><i class="status-dot"></i>布局保存在当前浏览器</span>
         </footer>
       </main>
@@ -172,6 +176,29 @@
               {{ form.status === 'ACTIVE' ? '已启用' : '草稿' }} V{{ form.version || 1 }}
             </span>
           </div>
+        </div>
+
+        <div v-if="currentVersionHistory.length > 1" class="overview-version-bar">
+          <span class="version-bar-label">版本记录</span>
+          <el-select
+            :model-value="form.id"
+            size="small"
+            class="version-history-select"
+            @change="switchWorkflowVersion"
+          >
+            <el-option
+              v-for="(ver, idx) in currentVersionHistory"
+              :key="ver.id"
+              :label="`V${ver.version || 1} · ${workflowStatusLabel(ver.status)}${idx === 0 ? ' (最新)' : ''}`"
+              :value="ver.id"
+            />
+          </el-select>
+          <button
+            v-if="isViewingHistoricalVersion"
+            type="button"
+            class="history-latest-btn"
+            @click="switchWorkflowVersion(currentVersionHistory[0].id)"
+          >回最新</button>
         </div>
 
         <div class="inspector-scroll">
@@ -196,6 +223,23 @@
                   @input="onNameInput"
                 />
                 <p v-if="nameMissing" class="name-missing-hint">请填写流程名称。</p>
+                <div class="flow-class-row">
+                  <label class="flow-class-label">流程类别</label>
+                  <el-select
+                    :model-value="form.flowModelClass || ''"
+                    size="small"
+                    filterable
+                    allow-create
+                    default-first-option
+                    clearable
+                    :disabled="!canEdit"
+                    placeholder="可选，如：拿取石英管"
+                    class="flow-class-select"
+                    @update:model-value="onFlowClassChange"
+                  >
+                    <el-option v-for="cls in workflowClasses" :key="cls" :label="cls" :value="cls" />
+                  </el-select>
+                </div>
                 <textarea
                   class="id-desc"
                   :value="form.description"
@@ -342,7 +386,7 @@
     </div>
     <el-drawer v-model="elementDrawerVisible" :with-header="false" class="workflow-element-drawer" size="600px" append-to-body @closed="clearElementSelection">
       <div class="workflow-element-drawer-body">
-        <WorkflowNodeInspector v-if="selectedNode" :visible="elementDrawerVisible" :node="selectedNode" :readonly="!canEdit" :protocol-metadata="protocolMetadata" :errors="selectedNodeIssues" :device-capabilities="selectedDeviceModel?.capabilities || []" :device-attributes="selectedDeviceModel?.attributes || []" :device-state-regions="selectedDeviceModel?.opState?.regions || []" :interface-connections="form.interfaceConnections" :port-connections="form.portConnections" :contract-ready="contractReady" @close="closeElementDrawer" @rename="renameSelectedNode" @update:node="replaceSelectedNode" @update:interface-connections="replaceInterfaceConnections" @update:port-connections="replacePortConnections" @remove-port-request="confirmRemovePort" @remove-node="removeSelectedNode" />
+        <WorkflowNodeInspector v-if="selectedNode" :visible="elementDrawerVisible" :node="selectedNode" :readonly="!canEdit" :protocol-metadata="protocolMetadata" :errors="selectedNodeIssues" :device-capabilities="selectedDeviceModel?.capabilities || []" :device-instances="selectedDeviceInstances" :workflow-classes="workflowClasses" :active-workflows="latestActiveWorkflows" :device-attributes="selectedDeviceModel?.attributes || []" :device-state-regions="selectedDeviceModel?.opState?.regions || []" :interface-connections="form.interfaceConnections" :port-connections="form.portConnections" :contract-ready="contractReady" @close="closeElementDrawer" @rename="renameSelectedNode" @update:node="replaceSelectedNode" @update:interface-connections="replaceInterfaceConnections" @update:port-connections="replacePortConnections" @remove-port-request="confirmRemovePort" @remove-node="removeSelectedNode" />
         <section v-else-if="selectedEdge" class="edge-view">
           <div class="connection-type" :class="selectedEdgeDetails.kind.toLowerCase()"><span>{{ selectedEdgeDetails.kind === 'PORT' ? '数据流' : '执行流' }}</span><b>{{ selectedEdgeDetails.title }}</b></div>
           <dl class="property-list">
@@ -390,8 +434,8 @@ import { invalidateFrontendContractMetadata, loadFrontendContractMetadata } from
 import { workflowApi } from '../../../services/workflowApi.js'
 import { adoptPreparedWorkflow, indexWorkflowIssues, parseImportedWorkflowJson, toDesignerWorkflow, toWorkflowModelDocument, workflowModelName } from '../../../utils/workflowAuthoring.js'
 import { analyzeWorkflowGraph } from '../../../utils/workflowGraph.js'
-import { configureWorkflowNodeTemplates, createDeviceNode, createFunctionNode, createSubflowNode, rehydrateWorkflowNodes, removePort, validateNodeDefinition } from '../../../utils/workflowNodeDefinition.js'
-import { canDragWorkflowResource, canPublishWorkflow, clearWorkflowCanvas, workflowCheckFingerprint, workflowLibraryGroups, workflowNodeConnectionIssues, workflowStatusLabel, workflowSuccessorConflict, workflowUnconnectedPortIssues, workflowVersionLabel } from '../../../utils/workflowDesignerRules.js'
+import { configureWorkflowNodeTemplates, createDeviceNode, createFunctionNode, createSubflowNode, createSubflowSlotNode, rehydrateWorkflowNodes, removePort, validateNodeDefinition } from '../../../utils/workflowNodeDefinition.js'
+import { canDragWorkflowResource, canPublishWorkflow, clearWorkflowCanvas, isActiveWorkflow, latestWorkflowVersions, workflowCheckFingerprint, workflowLibraryGroups, workflowNodeConnectionIssues, workflowStatusLabel, workflowSuccessorConflict, workflowUnconnectedPortIssues, workflowVersionHistory, workflowVersionLabel } from '../../../utils/workflowDesignerRules.js'
 
 type NodeDefinition = Record<string, any>
 type FlowNode = Record<string, any>
@@ -402,6 +446,7 @@ const route = useRoute()
 const tab = ref('devices')
 const workflows = ref<any[]>([])
 const models = ref<any[]>([])
+const deviceInstances = ref<any[]>([])
 const categories = ref<any[]>([])
 const draftSaving = ref(false)
 const publishSaving = ref(false)
@@ -453,7 +498,7 @@ let contractInitializationPromise: Promise<void> | null = null
 const { screenToFlowCoordinate, fitView, updateNodeInternals } = useVueFlow()
 const workflowIssueIndex = ref(indexWorkflowIssues())
 
-const empty = () => ({ id:null as number | null, name:'', description:'', version:1, status:'DRAFT', nodesDef:[] as NodeDefinition[], interfaceConnections:[] as any[], portConnections:[] as any[] })
+const empty = () => ({ id:null as number | null, name:'', flowModelClass:'', description:'', version:1, status:'DRAFT', nodesDef:[] as NodeDefinition[], interfaceConnections:[] as any[], portConnections:[] as any[] })
 const form = reactive<any>(empty())
 const nameInput = ref<HTMLInputElement | null>(null)
 const importFileInput = ref<HTMLInputElement | null>(null)
@@ -467,7 +512,16 @@ const palette = [
 ]
 const defaultEdgeOptions = { type:'workflow', markerEnd:'arrowclosed', style:{ stroke:'#7c93b8', strokeWidth:1.8 } }
 const edgeTypes = { workflow: markRaw(WorkflowCanvasEdge) }
-const canEdit = computed(() => contractReady.value && isEditing.value)
+const currentVersionHistory = computed(() => workflowVersionHistory(workflows.value, form.id))
+const isViewingHistoricalVersion = computed(() =>
+  currentVersionHistory.value.length > 1 && Number(currentVersionHistory.value[0]?.id) !== Number(form.id)
+)
+const canEdit = computed(() => contractReady.value && isEditing.value && !isViewingHistoricalVersion.value)
+
+async function switchWorkflowVersion(targetId: number | null) {
+  if (!targetId || Number(targetId) === Number(form.id)) return
+  await loadWorkflow(Number(targetId))
+}
 const checking = computed(() => validating.value || simulating.value)
 const checkFingerprint = computed(() => workflowCheckFingerprint(form))
 const checkCurrent = computed(() => !!lastCheck.value && lastCheck.value.fingerprint === checkFingerprint.value)
@@ -523,6 +577,14 @@ const walkBadgeClass = computed(() => {
 
 const selectedNode = computed(() => nodeByName(selectedNodeName.value))
 const selectedDeviceModel = computed(() => selectedNode.value?.nodeType === 'DEV_NODE' ? modelById(selectedNode.value.deviceModelId) : null)
+const selectedDeviceInstances = computed(() => {
+  if (selectedNode.value?.nodeType !== 'DEV_NODE' || selectedNode.value.deviceModelId == null) return []
+  const modelId = Number(selectedNode.value.deviceModelId)
+  return deviceInstances.value.filter((inst: any) =>
+    Number(inst.deviceModelId ?? inst.modelId) === modelId
+    && String(inst.instanceKind || 'PHYSICAL').toUpperCase() !== 'VIRTUAL',
+  )
+})
 const selectedNodeIssues = computed(() => nodeValidationIssues.value
   .filter(issue => issue.nodeName === selectedNode.value?.name && issue.severity !== 'warning')
   .map(issue => ({ path:issue.path, title:stripNodeName(issue.title, issue.nodeName), message:issue.detail, nodeName:issue.nodeName })))
@@ -633,9 +695,27 @@ const filteredDeviceTree = computed(() => {
   return filter(deviceTree.value)
 })
 
+const workflowClasses = computed<string[]>(() => {
+  const set = new Set<string>()
+  for (const w of workflows.value) {
+    const cls = String(w?.flowModelClass || '').trim()
+    if (cls) set.add(cls)
+  }
+  const currentCls = String(form.flowModelClass || '').trim()
+  if (currentCls) set.add(currentCls)
+  return Array.from(set).sort((a, b) => a.localeCompare(b, 'zh-CN'))
+})
+
+const latestActiveWorkflows = computed(() =>
+  latestWorkflowVersions(workflows.value).filter(item => isActiveWorkflow(item) && Number(item.id) !== Number(form.id))
+)
+
 const filteredWorkflows = computed(() => {
   const keyword = resourceKeyword.value.trim().toLowerCase()
-  return workflows.value.filter(item => !keyword || workflowModelName(item).toLowerCase().includes(keyword) || item.description?.toLowerCase().includes(keyword))
+  return workflows.value.filter(item => !keyword
+    || workflowModelName(item).toLowerCase().includes(keyword)
+    || String(item.flowModelClass || '').toLowerCase().includes(keyword)
+    || item.description?.toLowerCase().includes(keyword))
 })
 
 const workflowTree = computed(() => workflowLibraryGroups(filteredWorkflows.value).map(group => {
@@ -644,6 +724,7 @@ const workflowTree = computed(() => workflowLibraryGroups(filteredWorkflows.valu
     label: workflowModelName(item),
     type: 'workflow',
     workflow: item,
+    flowModelClass: item.flowModelClass || '',
     status: item.status,
     versionLabel: workflowVersionLabel(item),
     statusLabel: workflowStatusLabel(item.status),
@@ -676,6 +757,11 @@ function markDirty(options: { semantic?: boolean } = {}) {
 
 function onNameInput(event: Event) {
   form.name = (event.target as HTMLInputElement).value
+  markDirty()
+}
+
+function onFlowClassChange(value: unknown) {
+  form.flowModelClass = value ? String(value).trim() : ''
   markDirty()
 }
 
@@ -1195,6 +1281,7 @@ function uniqueName(prefix:string) {
 function createResourceNode(data:any):NodeDefinition | null {
   if (data.kind === 'model') return createDeviceNode(data.model, uniqueName('device'))
   if (data.kind === 'workflow') return createSubflowNode(data.workflow, uniqueName('subflow'))
+  if (data.kind === 'subflow-slot') return createSubflowSlotNode(data.flowModelClass || '', uniqueName('subflow'))
   if (data.kind === 'function') return createFunctionNode(data.type, uniqueName(data.type === 'START' ? 'start' : data.type === 'END' ? 'end' : data.type === 'BRANCH' ? 'branch' : 'aggregate'))
   return null
 }
@@ -1202,7 +1289,7 @@ function createResourceNode(data:any):NodeDefinition | null {
 function drag(event:DragEvent, data:any) {
   if (!canEdit.value) return event.preventDefault()
   if (data.kind === 'workflow' && !canDragWorkflowResource(data.workflow, form.id, canEdit.value)) return event.preventDefault()
-  if (!['model', 'workflow', 'function'].includes(data.kind)) return event.preventDefault()
+  if (!['model', 'workflow', 'subflow-slot', 'function'].includes(data.kind)) return event.preventDefault()
   const payload = data.kind === 'model' ? { kind:'model', model:data.model } : data
   event.dataTransfer?.setData('workflow-resource', JSON.stringify(payload))
   if (event.dataTransfer) event.dataTransfer.effectAllowed = 'copy'
@@ -1471,6 +1558,31 @@ function capabilitiesForCanvasNode(nodeName:string) {
   return modelById(node.deviceModelId)?.capabilities || []
 }
 
+function subflowLabelForCanvasNode(nodeName:string) {
+  const node = nodeByName(nodeName)
+  if (!node || node.nodeType !== 'SUBFLOW_NODE') return ''
+  const subId = Number(node.subFlowModelId)
+  const matched = Number.isInteger(subId) && subId > 0
+    ? workflows.value.find((w:any) => Number(w.id) === subId)
+    : null
+  const name = node.subFlowModelName || (matched ? workflowModelName(matched) : '')
+  const version = node.subFlowModelVersion || matched?.version || null
+  if (name) return version ? `${name} v${version}` : name
+  return ''
+}
+
+function designerOverlayForNode(nodeName:string) {
+  const node = nodeByName(nodeName)
+  if (!node || node.nodeType !== 'DEV_NODE') return {}
+  const instanceId = Number(node.deviceInstanceId)
+  if (!Number.isInteger(instanceId) || instanceId <= 0) return {}
+  const inst = deviceInstances.value.find((item:any) => Number(item.id) === instanceId)
+  return {
+    bound: true,
+    boundLabel: inst ? (inst.instanceName || inst.deviceName || `#${instanceId}`) : `实例#${instanceId}`
+  }
+}
+
 function nodeByName(nodeName:string) {
   return form.nodesDef.find((node:any) => node.name === nodeName) || null
 }
@@ -1525,9 +1637,14 @@ function loadList() {
 }
 
 async function loadCreationResources() {
-  const [modelResponse, categoryResponse] = await Promise.all([axios.get('/api/device/model/list'),axios.get('/api/device/category/list')])
+  const [modelResponse, categoryResponse, instanceResponse] = await Promise.all([
+    axios.get('/api/device/model/list'),
+    axios.get('/api/device/category/list'),
+    axios.get('/api/device/instance/page', { params: { pageSize: 500, lifecycleStatus: 'IN_USE' } }).catch(() => ({ data: { success: false } })),
+  ])
   if (modelResponse.data?.success) models.value = modelResponse.data.data || []
   if (categoryResponse.data?.success) categories.value = categoryResponse.data.data || []
+  if (instanceResponse.data?.success) deviceInstances.value = instanceResponse.data.data?.records || []
 }
 
 function initializeContract() {
@@ -3111,6 +3228,73 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', handleBeforeUnl
   .flow-title-row > strong {
     max-width: 160px;
   }
+}
+.overview-version-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+.version-bar-label {
+  flex: none;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #475569;
+}
+.version-history-select {
+  flex: 1;
+  min-width: 0;
+}
+.history-tag-mini {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #b45309;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 3px;
+  padding: 0 5px;
+  line-height: 18px;
+}
+.history-latest-btn {
+  flex: none;
+  border: 0;
+  background: transparent;
+  color: #2563eb;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+  white-space: nowrap;
+}
+.history-latest-btn:hover {
+  text-decoration: underline;
+}
+.flow-class-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+.flow-class-label {
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: var(--sl-text-secondary, #64748b);
+  white-space: nowrap;
+}
+.flow-class-select {
+  flex: 1;
+  min-width: 0;
+}
+.t-badge.class-badge {
+  max-width: 72px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: #eef2ff;
+  color: #4338ca;
+  border: 1px solid #c7d2fe;
 }
 </style>
 

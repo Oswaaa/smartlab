@@ -45,7 +45,13 @@
         <div v-if="result.issues?.length" class="preflight-issues">
           <div v-for="(issue, index) in result.issues" :key="issue.elementId || issue.code || index" class="preflight-issue-row">
             <el-tag size="small" :type="issue.blocking ? 'danger' : 'warning'">{{ issue.blocking ? '阻断' : '提醒' }}</el-tag>
-            <div><strong>{{ presentPreflightIssue(issue).title }}</strong><span>{{ presentPreflightIssue(issue).detail }}</span></div>
+            <div class="issue-copy"><strong>{{ presentPreflightIssue(issue).title }}</strong><span>{{ presentPreflightIssue(issue).detail }}</span></div>
+            <button
+              v-if="issue.elementId"
+              type="button"
+              class="btn-link issue-locate-btn"
+              @click="$emit('locate-slot', issue.elementId)"
+            >定位节点</button>
           </div>
         </div>
       </template>
@@ -59,7 +65,7 @@ import { presentPreflightIssue } from '../taskPreflightPresentation.js'
 
 type Item = Record<string, any>
 defineProps<{ result?: Item | null, loading?: boolean }>()
-defineEmits<{ retry: [] }>()
+defineEmits<{ retry: [], 'locate-slot': [slotId: string | number] }>()
 </script>
 
 <style scoped>
@@ -249,6 +255,13 @@ defineEmits<{ retry: [] }>()
   border-radius: var(--sl-radius-sm, 4px);
   background: #ffffff;
 }
+.issue-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
 .preflight-issue-row strong {
   font-size: 11.5px;
   color: var(--sl-text-heading, #0f172a);
@@ -256,5 +269,20 @@ defineEmits<{ retry: [] }>()
 .preflight-issue-row span {
   font-size: 10.5px;
   color: var(--sl-text-secondary, #64748b);
+}
+.issue-locate-btn {
+  flex: none;
+  margin-left: auto;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--sl-primary, #2563eb);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.issue-locate-btn:hover {
+  text-decoration: underline;
 }
 </style>

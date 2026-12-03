@@ -7,6 +7,7 @@ import lombok.Data;
 public class WorkflowSummaryResponse {
     private Long id;
     private String flowModelName;
+    private String flowModelClass;
     private String description;
     private Integer version;
     private String status;

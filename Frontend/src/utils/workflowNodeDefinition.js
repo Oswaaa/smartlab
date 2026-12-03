@@ -290,6 +290,21 @@ export function createSubflowNode(workflow, name) {
     name,
     nodeType: 'SUBFLOW_NODE',
     subFlowModelId: workflow.id,
+    subFlowModelName: workflow.flowName || workflow.flowModelName || workflow.name || '',
+    subFlowModelVersion: workflow.version || 1,
+    subFlowModelClass: workflow.flowModelClass || null,
+    internalVariables: [],
+    ...templateCopy('SUBFLOW_NODE'),
+    ports: []
+  }
+}
+
+export function createSubflowSlotNode(flowModelClass, name) {
+  return {
+    name,
+    nodeType: 'SUBFLOW_NODE',
+    subFlowModelId: null,
+    subFlowModelClass: flowModelClass ? String(flowModelClass).trim() : '',
     internalVariables: [],
     ...templateCopy('SUBFLOW_NODE'),
     ports: []

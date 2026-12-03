@@ -29,6 +29,7 @@
             <span v-if="agentStore.generating" class="ai-running-pulse"></span>
             <span>{{ agentStore.generating ? 'AI 正在推演中...' : 'AI 对话助手' }}</span>
           </button>
+          <button class="btn-aliyun" type="button" @click="goToScada">组态界面</button>
           <button class="btn-aliyun" type="button" @click="goToTaskList">任务列表</button>
           <button class="btn-aliyun" type="button" @click="goToTaskDesigner">流程设计</button>
         </div>
@@ -171,6 +172,7 @@ import InstanceMonitorDialog from './components/InstanceMonitorDialog.vue'
 import { normalizeModel } from '../device/components/deviceInstance/normalizers'
 import { useAgentConversationStore } from '../../stores/agentConversationStore'
 import { useDeviceSnapshotStore } from '../../stores/deviceSnapshotStore'
+import { isScadaSceneRecord } from '../../utils/scadaWorkbench.js'
 
 const router = useRouter()
 const agentStore = useAgentConversationStore()
@@ -373,6 +375,9 @@ const onCardClick = (device: any) => {
 const goToDevicePage = () => {
   router.push('/device-instance-management')
 }
+const goToScada = () => {
+  router.push('/scada')
+}
 
 const goToTaskList = () => {
   router.push('/task-management')
@@ -386,7 +391,7 @@ const fetchScenes = async () => {
   try {
     const res = await axios.get('/api/scene/list')
     if (res.data?.success) {
-      sceneList.value = res.data.data || []
+      sceneList.value = (res.data.data || []).filter((item: any) => !isScadaSceneRecord(item))
       if (sceneList.value.length && activeSceneId.value == null) {
         activeSceneId.value = sceneList.value[0].id
         await loadSceneDetails(activeSceneId.value)

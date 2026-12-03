@@ -5,6 +5,8 @@ import {
   buildRuntimeGraph,
   buildStepTree,
   businessExecutionEvents,
+  countDistinctBoundDeviceInstances,
+  groupBindingsByDeviceInstance,
   groupBusinessExecutionEvents,
   filterExecutableWorkflows,
   formatSnapshotScalar,
@@ -13,9 +15,11 @@ import {
   isWorkflowTriggerFired,
   normalizeInterfaceSnapshot,
   normalizePortSnapshot,
+  resolveRuntimeCapabilityDisplay,
   runtimeParentStepId,
   runtimeTrailLabel,
   stepsForLayer,
+  summarizeRuntimeParamChips,
   triggerStatesOf,
   UNSTARTED_PARENT_STEP_ID,
   visibleVariableEntries,
@@ -76,6 +80,113 @@ test('hides engine internal fields and scopes visible variables to node internal
   assert.deepEqual(visibleVariableEntries(space, { internalVariables: [] }), [])
   assert.deepEqual(visibleVariableEntries(null, { internalVariables: [{ name: 'temp' }] }), [])
   assert.deepEqual(triggerStatesOf({ temp: 20, _triggerStates: { 'out::abc::0': true } }), { 'out::abc::0': true })
+})
+
+test('resolves runtime device operation title and parameter values with emitted > binding > static priority', () => {
+  const capabilityDef = {
+    capabilityName: 'move_y',
+    displayName: '前后移动到目标位置',
+    parameters: [
+      { name: 'axis', displayName: '固定轴' },
+      { name: 'target_pulse', displayName: '目标脉冲位置', unit: 'pulse' },
+      { name: 'speed', displayName: '速度' },
+      { name: 'dry_run', displayName: '干跑' },
+    ],
+    parameterMapping: [
+      { commandParamName: 'axis', isFixedValue: true, fixedValue: 2 },
+      { commandParamName: 'pos', isFixedValue: false, capabilityParamName: 'target_pulse' },
+      { commandParamName: 'vel', isFixedValue: false, capabilityParamName: 'speed' },
+      { commandParamName: 'dry', isFixedValue: false, capabilityParamName: 'dry_run' },
+    ],
+  }
+  const node = {
+    name: 'device1',
+    nodeType: 'DEV_NODE',
+    slotId: '1:1',
+    capability: {
+      capabilityName: 'move_y',
+      capabilityParameters: { target_pulse: 1000, speed: 0, dry_run: false },
+    },
+  }
+  const binding = { slotId: '1:1', boundCapabilityParameters: { target_pulse: 2500 } }
+  const step = {
+    interfaceOutSnapshot: [
+      {
+        interfaceName: 'Interface_state_out',
+        signalName: 'WF_EXECUTE_START',
+        payload: { capabilityName: 'move_y', parameters: { target_pulse: 5000 } },
+      },
+    ],
+  }
+
+  const emitted = resolveRuntimeCapabilityDisplay(node, { capabilities: [capabilityDef], step, binding })
+  assert.equal(emitted.title, '前后移动到目标位置')
+  assert.deepEqual(
+    emitted.parameters.map(item => [item.label, item.hasValue, item.displayValue]),
+    [
+      ['目标脉冲位置', true, '5000 pulse'],
+      ['速度', true, '0'],
+      ['干跑', true, 'false'],
+    ],
+  )
+
+  const preExecution = resolveRuntimeCapabilityDisplay(node, { capabilities: [capabilityDef], binding })
+  assert.equal(preExecution.parameters[0].displayValue, '2500 pulse')
+
+  assert.equal(resolveRuntimeCapabilityDisplay({ nodeType: 'FUNC_NODE', functionType: 'START' }), null)
+})
+
+test('summarizes multi-parameter runtime chips into max two visible rows with overflow count and full tooltip lines', () => {
+  const twoParams = summarizeRuntimeParamChips([
+    { label: '目标温度', value: '80 ℃', text: '目标温度: 80 ℃' },
+    { label: '保温时间', value: '300 s', text: '保温时间: 300 s' },
+  ])
+  assert.equal(twoParams.visible.length, 2)
+  assert.equal(twoParams.hiddenCount, 0)
+  assert.deepEqual(twoParams.allLines, ['目标温度: 80 ℃', '保温时间: 300 s'])
+
+  const fourParams = summarizeRuntimeParamChips([
+    { label: '目标温度', value: '80 ℃', text: '目标温度: 80 ℃' },
+    { label: '保温时间', value: '300 s', text: '保温时间: 300 s' },
+    { label: '升温速率', value: '5 ℃/min', text: '升温速率: 5 ℃/min' },
+    { label: '搅拌转速', value: '400 rpm', text: '搅拌转速: 400 rpm' },
+  ])
+  assert.equal(fourParams.visible.length, 2)
+  assert.equal(fourParams.hiddenCount, 2)
+  assert.deepEqual(fourParams.allLines, [
+    '目标温度: 80 ℃',
+    '保温时间: 300 s',
+    '升温速率: 5 ℃/min',
+    '搅拌转速: 400 rpm',
+  ])
+})
+
+test('counts distinct bound device instances on a task and groups bindings by device instance', () => {
+  assert.equal(countDistinctBoundDeviceInstances({
+    resourceMap: {
+      deviceBindings: {
+        '1:1': { deviceInstanceId: 203 },
+        '1:2': { deviceInstanceId: 203 },
+        '1:3': { deviceInstanceId: 204 },
+      },
+    },
+  }), 2)
+  assert.equal(countDistinctBoundDeviceInstances({ resourceMap: { deviceBindings: {} } }), 0)
+  assert.equal(countDistinctBoundDeviceInstances({}), 0)
+
+  const grouped = groupBindingsByDeviceInstance([
+    { slotId: '1:1', nodeName: 'device1', deviceModelId: 44, deviceModelName: '机械臂模型', deviceInstanceId: 203, instanceName: '三轴机械臂' },
+    { slotId: '1:2', nodeName: 'device2', deviceModelId: 44, deviceModelName: '机械臂模型', deviceInstanceId: 203, instanceName: '三轴机械臂' },
+    { slotId: '1:3', nodeName: 'heater1', deviceModelId: 45, deviceModelName: '反应釜模型', deviceInstanceId: 204, instanceName: '反应釜A' },
+    { slotId: '1:4', nodeName: 'heater2', deviceModelId: 45, deviceModelName: '反应釜模型', deviceInstanceId: null, instanceName: '' },
+  ])
+  assert.equal(grouped.length, 3)
+  assert.equal(grouped[0].deviceInstanceId, 203)
+  assert.deepEqual(grouped[0].nodes.map(n => n.nodeName), ['device1', 'device2'])
+  assert.equal(grouped[1].deviceInstanceId, 204)
+  assert.deepEqual(grouped[1].nodes.map(n => n.nodeName), ['heater1'])
+  assert.equal(grouped[2].deviceInstanceId, null)
+  assert.deepEqual(grouped[2].nodes.map(n => n.nodeName), ['heater2'])
 })
 
 test('maps fired state by binding order index, not Object.keys insertion order', () => {

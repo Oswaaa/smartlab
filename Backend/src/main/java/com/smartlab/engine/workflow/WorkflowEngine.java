@@ -22,6 +22,7 @@ import com.smartlab.management.entity.workflow.TaskStep;
 import com.smartlab.management.service.db.workflow.FlowNodeService;
 import com.smartlab.management.service.db.workflow.WorkflowRuntimeService;
 import com.smartlab.management.service.db.workflow.WorkflowService;
+import com.smartlab.management.service.db.workflow.WorkflowTaskResourceService;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -58,6 +59,8 @@ public class WorkflowEngine implements WorkflowTaskPollScheduler {
     private final PortConnectionPuller portConnectionPuller;
     private final InterfaceConnectionForwarder interfaceConnections;
     private final WorkflowTaskRounds rounds = new WorkflowTaskRounds();
+    @Autowired(required = false)
+    private WorkflowTaskResourceService resourceService;
     private final Set<Long> inFlightTaskIds = ConcurrentHashMap.newKeySet();
     private final Set<Long> pendingTaskIds = ConcurrentHashMap.newKeySet();
     private final ThreadLocal<Boolean> roundDirty = ThreadLocal.withInitial(() -> Boolean.FALSE);
@@ -268,7 +271,11 @@ public class WorkflowEngine implements WorkflowTaskPollScheduler {
         if ("SUBFLOW_NODE".equals(node.getNodeType()) && "RUNNING".equals(step.getNodeStatus())
                 && "RUNNING".equals(task.getTaskStatus())) {
             int depth = step.getStepDepth() == null ? 0 : step.getStepDepth();
-            startFlow(task, node.getSubFlowModelId(), step.getId(), depth + 1);
+            Long subFlowId = node.getSubFlowModelId();
+            if ((subFlowId == null || subFlowId <= 0) && resourceService != null) {
+                subFlowId = resourceService.resolveSubFlowModelId(task, step, node);
+            }
+            startFlow(task, subFlowId, step.getId(), depth + 1);
         }
         ObjectNode frozenSnapshot = actionVariables(task, step, null, node);
         portConnectionPuller.syncOutputMailbox(node, step);
@@ -411,7 +418,6 @@ public class WorkflowEngine implements WorkflowTaskPollScheduler {
                             ? null : step.getVariableSpace().path("_workflowEventReceipts");
                     if (receipts != null && receipts.path(receipt).asBoolean(false)) continue;
                     if (!conditionEvaluator.evaluate(trigger.path("condition"), eventSnapshot)) {
-                        recordWorkflowEventReceipt(step, receipt, null, -1);
                         continue;
                     }
                     ObjectNode triggerSnapshot = eventSnapshot.deepCopy();

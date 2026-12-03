@@ -68,6 +68,23 @@ class WorkflowServiceTest {
         org.mockito.Mockito.verify(fixture.nodeMapper(), org.mockito.Mockito.never()).selectList(any());
     }
     @Test
+    void editingUnreferencedActiveModelUpdatesInPlaceWithoutForking() {
+        DraftLifecycleFixture fixture = draftLifecycleFixture();
+        FlowModels active = seededActive(7L, 2);
+        fixture.models().put(7L, active);
+
+        WorkflowModelDocument edit = incompleteRequest();
+        edit.flowModelId(7L);
+        edit.flowModelName("published-flow-inplace");
+        WorkflowPreparationResponse saved = fixture.service().saveDraft(edit);
+
+        assertEquals(7L, saved.definition().getId());
+        assertEquals(null, saved.definition().getPredecessorId());
+        assertEquals(2, saved.definition().getVersion());
+        assertEquals("published-flow-inplace", saved.definition().getName());
+    }
+
+    @Test
     void editingActiveModelCreatesSuccessorDraft() {
         DraftLifecycleFixture fixture = draftLifecycleFixture();
         FlowModels active = new FlowModels();
@@ -77,6 +94,7 @@ class WorkflowServiceTest {
         active.setVersion(2);
         active.setNodes(JsonNodeSupport.arrayNode());
         fixture.models().put(7L, active);
+        fixture.markReferencedByTask(7L);
 
         WorkflowModelDocument edit = incompleteRequest();
         edit.flowModelId(7L);
@@ -122,6 +140,7 @@ class WorkflowServiceTest {
         active.setVersion(2);
         active.setNodes(JsonNodeSupport.arrayNode());
         fixture.models().put(7L, active);
+        fixture.markReferencedByTask(7L);
         WorkflowModelDocument edit = incompleteRequest();
         edit.flowModelId(7L);
 
@@ -144,6 +163,7 @@ class WorkflowServiceTest {
         active.setVersion(2);
         active.setNodes(JsonNodeSupport.arrayNode());
         fixture.models().put(7L, active);
+        fixture.markReferencedByTask(7L);
 
         WorkflowModelDocument edit = startEndWorkflow();
         edit.flowModelId(7L);
@@ -162,6 +182,7 @@ class WorkflowServiceTest {
         DraftLifecycleFixture fixture = draftLifecycleFixture();
         FlowModels active = seededActive(7L, 1);
         fixture.models().put(7L, active);
+        fixture.markReferencedByTask(7L);
 
         WorkflowModelDocument first = incompleteRequest();
         first.flowModelId(7L);
@@ -183,6 +204,7 @@ class WorkflowServiceTest {
     void savingTheSuccessorDraftOverwritesTheSameVersion() {
         DraftLifecycleFixture fixture = draftLifecycleFixture();
         fixture.models().put(7L, seededActive(7L, 1));
+        fixture.markReferencedByTask(7L);
 
         WorkflowModelDocument first = incompleteRequest();
         first.flowModelId(7L);
@@ -203,6 +225,7 @@ class WorkflowServiceTest {
     void deletingDraftSuccessorAllowsForkAgain() {
         DraftLifecycleFixture fixture = draftLifecycleFixture();
         fixture.models().put(7L, seededActive(7L, 1));
+        fixture.markReferencedByTask(7L);
 
         WorkflowModelDocument first = incompleteRequest();
         first.flowModelId(7L);
@@ -223,6 +246,7 @@ class WorkflowServiceTest {
     void publishingActiveTwiceRejectsWhenSuccessorExists() throws Exception {
         DraftLifecycleFixture fixture = draftLifecycleFixture();
         fixture.models().put(7L, seededActive(7L, 2));
+        fixture.markReferencedByTask(7L);
 
         WorkflowModelDocument first = startEndWorkflow();
         first.flowModelId(7L);
@@ -256,6 +280,7 @@ class WorkflowServiceTest {
     void saveAsNewCreatesRootDraftWithoutConsumingSuccessorSlot() {
         DraftLifecycleFixture fixture = draftLifecycleFixture();
         fixture.models().put(7L, seededActive(7L, 1));
+        fixture.markReferencedByTask(7L);
         WorkflowModelDocument source = incompleteRequest();
         source.flowModelId(7L);
         source.flowModelName("published-flow");
@@ -789,7 +814,55 @@ class WorkflowServiceTest {
         when(nodeMapper.selectList(any())).thenAnswer(invocation -> List.copyOf(savedNodes));
         WorkflowService service = new WorkflowService(modelMapper, nodeMapper, taskMapper,
                 new WorkflowDefinitionCompiler(), deviceModels);
-        return new DraftLifecycleFixture(service, models, savedModel, savedNodes, modelMapper, nodeMapper);
+        return new DraftLifecycleFixture(service, models, savedModel, savedNodes, modelMapper, nodeMapper, taskMapper);
+    }
+
+    @Test
+    void devNodeFixedDeviceInstanceIdRoundTripsWithoutPollutingCapability() throws Exception {
+        DraftLifecycleFixture fixture = draftLifecycleFixture();
+        com.smartlab.management.mapper.resource.device.DeviceInstancesMapper instanceMapper =
+                mock(com.smartlab.management.mapper.resource.device.DeviceInstancesMapper.class);
+        com.smartlab.management.entity.resource.device.DeviceInstances validInst =
+                new com.smartlab.management.entity.resource.device.DeviceInstances();
+        validInst.setId(55L);
+        validInst.setDeviceModelId(7L);
+        validInst.setLifecycleStatus("IN_USE");
+        com.smartlab.management.entity.resource.device.DeviceInstances wrongModelInst =
+                new com.smartlab.management.entity.resource.device.DeviceInstances();
+        wrongModelInst.setId(99L);
+        wrongModelInst.setDeviceModelId(8L);
+        wrongModelInst.setLifecycleStatus("IN_USE");
+        when(instanceMapper.selectById(55L)).thenReturn(validInst);
+        when(instanceMapper.selectById(99L)).thenReturn(wrongModelInst);
+        fixture.service().setDeviceInstancesMapper(instanceMapper);
+
+        ObjectNode devNode = JsonNodeSupport.objectNode();
+        devNode.put("name", "heat");
+        devNode.put("nodeType", "DEV_NODE");
+        devNode.put("deviceModelId", 7L);
+        devNode.put("deviceInstanceId", 55L);
+        devNode.putObject("capability").put("capabilityName", "HEAT");
+
+        WorkflowModelDocument draft = incompleteRequest();
+        draft.setNodes(JsonNodeSupport.arrayNode().add(devNode));
+        WorkflowPreparationResponse saved = fixture.service().saveDraft(draft);
+
+        // Stored inside FLOW_NODE.capability JSONB, lifted back to top-level on read
+        assertEquals(1, fixture.savedNodes().size());
+        assertEquals(55L, fixture.savedNodes().get(0).getCapability().path("deviceInstanceId").asLong());
+        WorkflowDetailResponse loaded = fixture.service().getDefinition(saved.definition().getId());
+        com.fasterxml.jackson.databind.JsonNode loadedNode = loaded.getNodesDef().get(0);
+        assertEquals(55L, loadedNode.path("deviceInstanceId").asLong());
+        assertFalse(loadedNode.path("capability").has("deviceInstanceId"));
+
+        // Mismatched device model triggers IllegalArgumentException on saveDefinition
+        ServiceFixture semantic = semanticFixture();
+        semantic.service().setDeviceInstancesMapper(instanceMapper);
+        WorkflowModelDocument badRequest = validDeviceWorkflow();
+        ((ObjectNode) badRequest.getNodes().get(0)).put("deviceInstanceId", 99L);
+        IllegalArgumentException err = assertThrows(IllegalArgumentException.class,
+                () -> semantic.service().saveDefinition(badRequest));
+        assertTrue(err.getMessage().contains("设备实例与当前设备模型不匹配"));
     }
 
     private FlowModels seededActive(Long id, int version) {
@@ -811,7 +884,53 @@ class WorkflowServiceTest {
         return request;
     }
 
+    @Test
+    void publishingNewVersionSyncsPendingTasksAndLeavesRunningTasksOnOldVersion() throws Exception {
+        DraftLifecycleFixture fixture = draftLifecycleFixture();
+        FlowModels active = seededActive(7L, 1);
+        fixture.models().put(7L, active);
+
+        Task pending = new Task();
+        pending.setId(100L);
+        pending.setFlowModelId(7L);
+        pending.setTaskStatus("PENDING");
+        ObjectNode resourceMap = JsonNodeSupport.objectNode();
+        resourceMap.put("formatVersion", 2);
+        resourceMap.putObject("deviceBindings").putObject("7:1").put("deviceInstanceId", 55L);
+        pending.setResourceMap(resourceMap);
+
+        Task running = new Task();
+        running.setId(101L);
+        running.setFlowModelId(7L);
+        running.setTaskStatus("RUNNING");
+
+        // evaluateForPublish + persistPrepared check task references, then syncPendingTasks loads PENDING tasks
+        when(fixture.taskMapper().selectList(any())).thenReturn(
+                List.of(pending, running),
+                List.of(pending, running),
+                List.of(pending));
+
+        WorkflowModelDocument edit = startEndWorkflow();
+        edit.flowModelId(7L);
+        WorkflowPreparationResponse published = fixture.service().publish(edit);
+        Long newId = published.definition().getId();
+
+        assertNotEquals(7L, newId);
+        assertEquals(newId, pending.getFlowModelId());
+        assertTrue(pending.getResourceMap().path("deviceBindings").has(newId + ":1"));
+        assertEquals(55L, pending.getResourceMap().path("deviceBindings").path(newId + ":1").path("deviceInstanceId").asLong());
+        assertEquals(7L, running.getFlowModelId());
+    }
+
     private record DraftLifecycleFixture(WorkflowService service, Map<Long, FlowModels> models,
                                          AtomicReference<FlowModels> savedModel, List<FlowNode> savedNodes,
-                                         FlowModelsMapper modelMapper, FlowNodeMapper nodeMapper) {}
+                                         FlowModelsMapper modelMapper, FlowNodeMapper nodeMapper,
+                                         TaskMapper taskMapper) {
+        void markReferencedByTask(long flowModelId) {
+            Task ref = new Task();
+            ref.setFlowModelId(flowModelId);
+            ref.setTaskStatus("RUNNING");
+            when(taskMapper.selectList(any())).thenReturn(List.of(ref));
+        }
+    }
 }

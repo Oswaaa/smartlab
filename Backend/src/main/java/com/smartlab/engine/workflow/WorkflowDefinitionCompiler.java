@@ -237,7 +237,13 @@ public class WorkflowDefinitionCompiler {
             requiredText(node.path("capability"), "capabilityName",
                     nodePath(name, "capability.capabilityName") + ": 不能为空");
         } else if (WorkflowNodeType.SUBFLOW_NODE.name().equals(index.nodeType())) {
-            requirePositiveLong(node, "subFlowModelId", name);
+            JsonNode subFlowId = node.get("subFlowModelId");
+            String subFlowClass = node.path("subFlowModelClass").asText("").trim();
+            if (subFlowId != null && !subFlowId.isNull()) {
+                requirePositiveLong(node, "subFlowModelId", name);
+            } else if (subFlowClass.isBlank()) {
+                throw nodeError(name, "subFlowModelId", "子流程节点必须指定固定子流程或子流程类别");
+            }
         } else {
             functionType = requiredText(node, "functionType", nodePath(name, "functionType") + ": 不能为空");
             if (!FUNCTION_TYPES.contains(functionType)) {

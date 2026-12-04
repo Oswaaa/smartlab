@@ -408,6 +408,57 @@ test('未保存布局时多个节点默认排在同一行', () => {
   assert.ok(nodes[4].position.x > nodes[3].position.x)
 })
 
+test('长链路含循环流程保持从左到右展开（开始在最左、结束在最右），循环回边从外侧绕回不穿插内部', () => {
+  const nodes = [
+    { name: 'start1', functionType: 'START', interfaces: [{ name: 'out', direction: 'OUT', interfaceType: 'WORKFLOW' }] },
+    { name: 'agg1', functionType: 'AGGREGATE', interfaces: [
+      { name: 'in0', direction: 'IN', interfaceType: 'WORKFLOW' },
+      { name: 'in1', direction: 'IN', interfaceType: 'WORKFLOW' },
+      { name: 'out', direction: 'OUT', interfaceType: 'WORKFLOW' },
+    ] },
+    { name: 'work1', interfaces: [
+      { name: 'in', direction: 'IN', interfaceType: 'WORKFLOW' },
+      { name: 'out', direction: 'OUT', interfaceType: 'WORKFLOW' },
+    ] },
+    { name: 'branch1', functionType: 'BRANCH', interfaces: [
+      { name: 'in', direction: 'IN', interfaceType: 'WORKFLOW' },
+      { name: 'ok', direction: 'OUT', interfaceType: 'WORKFLOW' },
+      { name: 'retry', direction: 'OUT', interfaceType: 'WORKFLOW' },
+    ] },
+    { name: 'finish1', interfaces: [
+      { name: 'in', direction: 'IN', interfaceType: 'WORKFLOW' },
+      { name: 'out', direction: 'OUT', interfaceType: 'WORKFLOW' },
+    ] },
+    { name: 'end1', functionType: 'END', interfaces: [{ name: 'in', direction: 'IN', interfaceType: 'WORKFLOW' }] },
+    { name: 'retry1', interfaces: [
+      { name: 'in', direction: 'IN', interfaceType: 'WORKFLOW' },
+      { name: 'out', direction: 'OUT', interfaceType: 'WORKFLOW' },
+    ] },
+    { name: 'retry2', interfaces: [
+      { name: 'in', direction: 'IN', interfaceType: 'WORKFLOW' },
+      { name: 'out', direction: 'OUT', interfaceType: 'WORKFLOW' },
+    ] },
+  ]
+  const connections = [
+    { connectionType: 'NODE_TO_NODE', source: { nodeName: 'start1', interfaceName: 'out' }, target: { nodeName: 'agg1', interfaceName: 'in0' } },
+    { connectionType: 'NODE_TO_NODE', source: { nodeName: 'agg1', interfaceName: 'out' }, target: { nodeName: 'work1', interfaceName: 'in' } },
+    { connectionType: 'NODE_TO_NODE', source: { nodeName: 'work1', interfaceName: 'out' }, target: { nodeName: 'branch1', interfaceName: 'in' } },
+    { connectionType: 'NODE_TO_NODE', source: { nodeName: 'branch1', interfaceName: 'ok' }, target: { nodeName: 'finish1', interfaceName: 'in' } },
+    { connectionType: 'NODE_TO_NODE', source: { nodeName: 'finish1', interfaceName: 'out' }, target: { nodeName: 'end1', interfaceName: 'in' } },
+    { connectionType: 'NODE_TO_NODE', source: { nodeName: 'branch1', interfaceName: 'retry' }, target: { nodeName: 'retry1', interfaceName: 'in' } },
+    { connectionType: 'NODE_TO_NODE', source: { nodeName: 'retry1', interfaceName: 'out' }, target: { nodeName: 'retry2', interfaceName: 'in' } },
+    { connectionType: 'NODE_TO_NODE', loop: { id: 'retry-loop' }, source: { nodeName: 'retry2', interfaceName: 'out' }, target: { nodeName: 'agg1', interfaceName: 'in1' } },
+  ]
+  const layout = buildWorkflowAutoLayout(nodes, connections, [])
+  const xs = Object.values(layout).map(p => p.x)
+  // START is leftmost, END is rightmost
+  assert.equal(layout.start1.x, Math.min(...xs))
+  assert.equal(layout.end1.x, Math.max(...xs))
+  // Upper ok branch is above lower retry branch
+  assert.ok(layout.finish1.y < layout.retry1.y)
+  assert.ok(layout.retry2.x > layout.retry1.x)
+})
+
 test('stored layout version 2 round-trips and ignores legacy maps', () => {
   const wrapped = wrapStoredLayout([
     { position: { x: 10.2, y: 20.6 }, data: { nodeName: 'start1' } },

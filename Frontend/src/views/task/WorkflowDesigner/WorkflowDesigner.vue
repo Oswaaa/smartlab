@@ -1,6 +1,6 @@
 <template>
   <div class="workflow-page">
-    <div class="designer-grid">
+    <div class="designer-grid" :class="{ 'is-inspector-collapsed': !inspectorOpen }">
       <aside class="resource-panel sl-asset-tree">
         <el-tabs v-model="tab" class="resource-tabs" stretch>
           <el-tab-pane label="设备库" name="devices">
@@ -35,10 +35,10 @@
 
           <el-tab-pane label="流程库" name="workflows">
             <div class="tree-search-bar">
-              <input v-model="resourceKeyword" class="tree-search-input" placeholder="搜索流程..." />
+              <input v-model="resourceKeyword" class="tree-search-input" placeholder="搜索流程名称、类别或描述..." />
             </div>
             <div class="tree-list-scroll">
-              <el-tree :data="workflowTree" node-key="key" default-expand-all :indent="16" :expand-on-click-node="false">
+              <el-tree :data="workflowTree" node-key="key" default-expand-all :indent="14" :expand-on-click-node="false">
                 <template #default="{ data }">
                   <div
                     class="t-row"
@@ -46,26 +46,47 @@
                       `node-type-${data.type}`,
                       {
                         'group-header-row': data.type === 'group-header',
+                        'is-active-group': data.type === 'group-header' && data.groupKey === 'active',
+                        'is-uncategorized': data.type === 'category' && !data.flowModelClass,
                         active: data.workflow?.id === openedWorkflowId,
-                        'is-draggable': data.workflow && canDragWorkflowResource(data.workflow, form.id, canEdit)
+                        'is-draggable': (data.workflow && canDragWorkflowResource(data.workflow, form.id, canEdit))
+                          || (data.type === 'category' && data.groupKey === 'active' && Boolean(data.flowModelClass) && canEdit)
                       }
                     ]"
-                    :draggable="data.workflow && canDragWorkflowResource(data.workflow, form.id, canEdit)"
-                    @dragstart.stop="data.workflow && drag($event, { kind:'workflow', workflow:data.workflow })"
+                    :draggable="(data.workflow && canDragWorkflowResource(data.workflow, form.id, canEdit))
+                      || (data.type === 'category' && data.groupKey === 'active' && Boolean(data.flowModelClass) && canEdit)"
+                    :title="data.type === 'category' && data.groupKey === 'active' && data.flowModelClass
+                      ? `拖拽至画布可添加「${data.flowModelClass}」动态子流程槽位`
+                      : (data.workflow ? `${data.label}${data.flowModelClass ? `（类别：${data.flowModelClass}）` : ''}` : data.label)"
+                    @dragstart.stop="data.workflow
+                      ? drag($event, { kind:'workflow', workflow:data.workflow })
+                      : (data.type === 'category' && data.groupKey === 'active' && data.flowModelClass
+                        ? drag($event, { kind:'subflow-slot', flowModelClass:data.flowModelClass })
+                        : null)"
                     @click="data.workflow && loadWorkflow(data.workflow.id)"
                   >
                     <span class="t-row-left" :title="data.label">
-                      <span v-if="data.type === 'group-header'" class="t-group-label">{{ data.label }}</span>
+                      <template v-if="data.type === 'group-header'">
+                        <i class="group-status-dot" :class="data.groupKey === 'active' ? 'is-active' : 'is-draft'"></i>
+                        <span class="t-group-label">{{ data.label }}</span>
+                      </template>
                       <span v-else-if="data.type === 'empty-hint'" class="t-empty-label">{{ data.label }}</span>
+                      <template v-else-if="data.type === 'category'">
+                        <el-icon class="t-icon category-icon" :class="{ 'is-named-class': Boolean(data.flowModelClass) }"><Folder /></el-icon>
+                        <span class="t-label category-label">{{ data.label }}</span>
+                      </template>
                       <template v-else>
                         <el-icon class="t-icon workflow-icon"><Document /></el-icon>
                         <span class="t-label">{{ data.label }}</span>
                       </template>
                     </span>
                     <div v-if="data.type === 'workflow'" class="t-row-right">
-                      <span v-if="data.flowModelClass" class="t-badge class-badge" :title="data.flowModelClass">{{ data.flowModelClass }}</span>
-                      <span class="t-badge">{{ data.versionLabel }}</span>
+                      <span class="t-badge version-badge">{{ data.versionLabel }}</span>
                       <span class="t-badge" :class="data.status === 'ACTIVE' ? 'is-active' : 'is-draft'">{{ data.statusLabel }}</span>
+                    </div>
+                    <div v-else-if="data.type === 'category'" class="t-row-right">
+                      <span v-if="data.groupKey === 'active' && data.flowModelClass && canEdit" class="t-slot-hint">可拖槽位</span>
+                      <span v-if="data.count != null" class="t-badge">{{ data.count }}</span>
                     </div>
                     <div v-else-if="data.count != null" class="t-row-right">
                       <span class="t-badge">{{ data.count }}</span>
@@ -73,6 +94,11 @@
                   </div>
                 </template>
               </el-tree>
+            </div>
+            <div v-if="canEdit" class="tree-footer-hint">
+              <span>拖类别 → 动态槽位</span>
+              <i>·</i>
+              <span>拖流程 → 固定子流程</span>
             </div>
           </el-tab-pane>
         </el-tabs>
@@ -83,31 +109,38 @@
         <div class="canvas-commandbar">
           <div class="island-left">
             <div class="flow-title-row">
-              <strong :class="{ 'is-missing-name': nameMissing }" :title="form.name">{{ form.name || '未填写流程名称' }}</strong>
+              <strong :class="{ 'is-missing-name': nameMissing }" :title="form.name">{{ form.name || '未命名流程' }}</strong>
               <span class="status-chip" :class="form.status === 'ACTIVE' ? 'is-active' : 'is-draft'">
                 <i class="chip-dot"></i>{{ form.status === 'ACTIVE' ? '已启用' : '草稿' }}
               </span>
-              <span class="meta-chip">V{{ form.version }}</span>
-              <span v-if="isViewingHistoricalVersion" class="history-tag-mini">历史</span>
-              <span v-if="validationSummary.errors" class="error-badge">{{ validationSummary.errors }} 错误</span>
+              <span class="meta-chip version-chip">V{{ form.version }}</span>
+              <span v-if="form.flowModelClass" class="meta-chip class-chip" :title="`流程类别：${form.flowModelClass}`">{{ form.flowModelClass }}</span>
+              <span v-if="isViewingHistoricalVersion" class="history-tag-mini">历史版本</span>
+              <span v-if="validationSummary.errors" class="error-badge">{{ validationSummary.errors }} 项错误</span>
               <span v-if="dirty" class="dirty-mark">未保存</span>
             </div>
           </div>
 
           <div class="island-right">
-            <button type="button" class="btn-aliyun-cta" @click="create">
+            <button type="button" class="btn-aliyun btn-new-flow" title="新建空白流程" @click="create">
               <el-icon><Plus /></el-icon><span>新建</span>
             </button>
-            <button type="button" class="btn-aliyun" :disabled="generating || draftSaving || publishSaving || copySaving" @click="generateFromPrompt">{{ generating ? '生成中' : '用自然语言生成' }}</button>
-            <button v-if="form.id && !isEditing && !isViewingHistoricalVersion" type="button" class="btn-aliyun" @click="startEditing">编辑</button>
+            <button type="button" class="btn-aliyun btn-ai-gen" title="用自然语言描述自动生成流程草稿" :disabled="generating || draftSaving || publishSaving || copySaving" @click="generateFromPrompt">{{ generating ? '生成中…' : 'AI 生成' }}</button>
+            <button v-if="form.id && !isEditing && !isViewingHistoricalVersion" type="button" class="btn-aliyun btn-edit-flow" @click="startEditing">编辑</button>
             <button v-if="canEdit" type="button" class="btn-aliyun" :disabled="!form.nodesDef.length" @click="clearCanvas">清空</button>
-            <button type="button" class="btn-aliyun" :disabled="checking || draftSaving || publishSaving || copySaving" @click="runValidation">{{ checking ? '校验中' : (checkCurrent ? '重新校验' : '校验') }}</button>
-            <button type="button" class="btn-aliyun" :disabled="generating || draftSaving || publishSaving || copySaving || checking" @click="triggerImportWorkflow">导入</button>
+
+            <span class="cmd-divider" aria-hidden="true"></span>
+
+            <button type="button" class="btn-aliyun" title="静态定义校验与执行路径推演" :disabled="checking || draftSaving || publishSaving || copySaving" @click="runValidation">{{ checking ? '校验中…' : (checkCurrent ? '重新校验' : '校验') }}</button>
+            <button type="button" class="btn-aliyun" title="从 JSON 文件导入流程" :disabled="generating || draftSaving || publishSaving || copySaving || checking" @click="triggerImportWorkflow">导入</button>
             <input ref="importFileInput" type="file" accept=".json,application/json" style="display: none" @change="onImportFileChange" />
-            <button type="button" class="btn-aliyun" :disabled="!form.name" @click="exportWorkflow">导出</button>
-            <button type="button" class="btn-aliyun" :disabled="!canEdit || draftSaving || copySaving" @click="saveDraft">{{ draftSaving ? '保存中' : '保存草稿' }}</button>
-            <button v-if="form.id" type="button" class="btn-aliyun" :disabled="copySaving || draftSaving || publishSaving" @click="saveAsNew">{{ copySaving ? '保存中' : '保存为新流程' }}</button>
-            <button type="button" class="btn-aliyun-cta" :disabled="!canPublish || publishSaving || copySaving || checking" @click="publishAndValidate">{{ publishSaving ? '发布中' : '发布启用' }}</button>
+            <button type="button" class="btn-aliyun" title="导出当前流程为 JSON 文件" :disabled="!form.name" @click="exportWorkflow">导出</button>
+
+            <span class="cmd-divider" aria-hidden="true"></span>
+
+            <button type="button" class="btn-aliyun" :disabled="!canEdit || draftSaving || copySaving" @click="saveDraft">{{ draftSaving ? '保存中…' : '保存草稿' }}</button>
+            <button v-if="form.id" type="button" class="btn-aliyun" title="另存为一份独立的新流程" :disabled="copySaving || draftSaving || publishSaving" @click="saveAsNew">{{ copySaving ? '保存中…' : '另存为' }}</button>
+            <button type="button" class="btn-aliyun-cta" :disabled="!canPublish || publishSaving || copySaving || checking" @click="publishAndValidate">{{ publishSaving ? '发布中…' : '发布启用' }}</button>
             <button
               v-if="form.id"
               type="button"
@@ -115,6 +148,20 @@
               :disabled="deleteLoading || draftSaving || publishSaving || copySaving"
               @click="deleteCurrentWorkflow"
             >删除</button>
+
+            <span class="cmd-divider" aria-hidden="true"></span>
+
+            <button
+              type="button"
+              class="btn-aliyun btn-inspector-toggle"
+              :class="{ 'is-open': inspectorOpen }"
+              :title="inspectorOpen ? '收起右侧流程属性面板' : '展开右侧流程属性与校验面板'"
+              @click="inspectorOpen = !inspectorOpen"
+            >
+              <span>{{ inspectorOpen ? '收起属性' : '流程属性' }}</span>
+              <i v-if="!inspectorOpen && (validationSummary.errors || nameMissing)" class="inspector-dot is-error"></i>
+              <i v-else-if="!inspectorOpen && checkPassed" class="inspector-dot is-pass"></i>
+            </button>
           </div>
         </div>
 
@@ -133,14 +180,15 @@
             </div>
           </div>
           <div class="canvas-floating-controls">
-            <span class="control-bar-label">功能节点</span>
+            <span class="control-bar-label">控制节点</span>
             <div class="control-btn-group">
               <button v-for="item in palette" :key="item.type" class="flow-control-tool" :disabled="!canEdit" :draggable="canEdit" @dragstart="drag($event,{kind:'function',type:item.type})" @click="addResource({kind:'function',type:item.type})"><span class="tool-icon" :class="item.type.toLowerCase()">{{ item.glyph }}</span><span class="tool-name">{{ item.label }}</span></button>
-              <button class="flow-control-tool" :disabled="!canEdit" :draggable="canEdit" title="添加按类别动态选择的子流程槽位" @dragstart="drag($event,{kind:'subflow-slot'})" @click="addResource({kind:'subflow-slot'})"><span class="tool-icon subflow">❏</span><span class="tool-name">子流程槽位</span></button>
             </div>
+            <span class="control-divider" aria-hidden="true"></span>
+            <button class="flow-control-tool is-slot-tool" :disabled="!canEdit" :draggable="canEdit" title="添加按类别动态选择的子流程槽位（创建任务时再选择具体子流程）" @dragstart="drag($event,{kind:'subflow-slot'})" @click="addResource({kind:'subflow-slot'})"><span class="tool-icon subflow">❏</span><span class="tool-name">子流程槽位</span></button>
           </div>
           <VueFlow v-model:nodes="flowNodes" v-model:edges="flowEdges" class="workflow-flow" :nodes-draggable="canEdit" :nodes-connectable="canEdit" :min-zoom="0.35" :max-zoom="1.8" :snap-to-grid="false" :edge-types="edgeTypes" :default-edge-options="defaultEdgeOptions" :delete-key-code="null" :fit-view-on-init="true" @connect="connectNodes" @connect-start="beginCanvasConnection" @connect-end="endCanvasConnection" @node-click="selectCanvasNode" @pane-click="clearSelection" @node-drag="snapDraggedNode" @node-drag-stop="onNodeDragStop" @edge-click="selectEdge" @edges-delete="removeDeletedEdges">
-            <Background id="grid-lines" variant="lines" pattern-color="#f3f5f8" :gap="8" :size="1" />
+            <Background id="grid-lines" variant="dots" pattern-color="#cbd5e1" :gap="18" :size="1.2" />
             <Controls position="bottom-left" :show-interactive="true" :show-zoom="true" :show-fit-view="true">
               <ControlButton title="按执行关系从左向右自动布局" @click="autoLayout">
                 <el-icon class="auto-layout-icon"><Grid /></el-icon>
@@ -168,7 +216,7 @@
           <span><i class="status-dot"></i>布局保存在当前浏览器</span>
         </footer>
       </main>
-      <aside class="inspector-panel workflow-overview-panel">
+      <aside v-show="inspectorOpen" class="inspector-panel workflow-overview-panel">
         <div class="panel-titlebar inspector-titlebar">
           <div class="overview-title-wrap">
             <strong>流程属性</strong>
@@ -176,6 +224,7 @@
               {{ form.status === 'ACTIVE' ? '已启用' : '草稿' }} V{{ form.version || 1 }}
             </span>
           </div>
+          <button type="button" class="inspector-close-btn" title="收起流程属性" @click="inspectorOpen = false">×</button>
         </div>
 
         <div v-if="currentVersionHistory.length > 1" class="overview-version-bar">
@@ -209,46 +258,62 @@
                   <span class="fold-chev">▶</span>
                   <strong>基本配置</strong>
                 </span>
-                <span class="fold-meta" :class="{ 'is-warning': nameMissing }">{{ basicConfigOpen ? (canEdit ? '点文字编辑' : '只读') : (form.name || '未填写流程名称') }}</span>
+                <span class="fold-meta" :class="{ 'is-warning': nameMissing }">{{ basicConfigOpen ? (canEdit ? '可编辑' : '只读模式') : (form.name || '未命名流程') }}</span>
               </button>
               <div v-if="basicConfigOpen" class="identity-block">
-                <input
-                  ref="nameInput"
-                  class="id-name"
-                  :class="{ 'is-invalid': nameMissing }"
-                  :value="form.name"
-                  :disabled="!canEdit"
-                  maxlength="80"
-                  placeholder="流程名称"
-                  @input="onNameInput"
-                />
-                <p v-if="nameMissing" class="name-missing-hint">请填写流程名称。</p>
-                <div class="flow-class-row">
-                  <label class="flow-class-label">流程类别</label>
-                  <el-select
+                <div class="prop-field">
+                  <div class="prop-field-head">
+                    <label>流程名称</label>
+                    <span class="prop-required">必填</span>
+                  </div>
+                  <input
+                    ref="nameInput"
+                    class="id-name"
+                    :class="{ 'is-invalid': nameMissing }"
+                    :value="form.name"
+                    :disabled="!canEdit"
+                    maxlength="80"
+                    placeholder="输入简洁明确的流程名称"
+                    @input="onNameInput"
+                  />
+                  <p v-if="nameMissing" class="name-missing-hint">请填写流程名称后再保存或发布。</p>
+                </div>
+
+                <div class="prop-field">
+                  <div class="prop-field-head">
+                    <label>流程类别</label>
+                    <span class="prop-optional">选填 · 用于分组与动态槽位</span>
+                  </div>
+                  <el-autocomplete
                     :model-value="form.flowModelClass || ''"
                     size="small"
-                    filterable
-                    allow-create
-                    default-first-option
+                    :fetch-suggestions="queryFlowClasses"
+                    :trigger-on-focus="true"
                     clearable
+                    maxlength="60"
                     :disabled="!canEdit"
-                    placeholder="可选，如：拿取石英管"
+                    placeholder="直接输入或选择，如：拿取石英管"
                     class="flow-class-select"
                     @update:model-value="onFlowClassChange"
-                  >
-                    <el-option v-for="cls in workflowClasses" :key="cls" :label="cls" :value="cls" />
-                  </el-select>
+                    @select="item => onFlowClassChange(item?.value)"
+                  />
                 </div>
-                <textarea
-                  class="id-desc"
-                  :value="form.description"
-                  :disabled="!canEdit"
-                  maxlength="500"
-                  rows="4"
-                  placeholder="添加描述，说明前置条件与适用范围"
-                  @input="onDescriptionInput"
-                />
+
+                <div class="prop-field">
+                  <div class="prop-field-head">
+                    <label>流程说明</label>
+                    <span class="prop-optional">选填</span>
+                  </div>
+                  <textarea
+                    class="id-desc"
+                    :value="form.description"
+                    :disabled="!canEdit"
+                    maxlength="500"
+                    rows="3"
+                    placeholder="说明适用场景、前置条件或注意事项"
+                    @input="onDescriptionInput"
+                  />
+                </div>
               </div>
             </div>
 
@@ -486,6 +551,7 @@ const protocolMetadata = ref<Record<string, any>>({})
 const isEditing = ref(true)
 const openedWorkflowId = ref<number | null>(null)
 const dirty = ref(false)
+const inspectorOpen = ref(false)
 const elementDrawerVisible = ref(false)
 const selectedNodeName = ref('')
 const selectedEdgeId = ref('')
@@ -719,31 +785,70 @@ const filteredWorkflows = computed(() => {
 })
 
 const workflowTree = computed(() => workflowLibraryGroups(filteredWorkflows.value).map(group => {
-  const children = group.children.map(item => ({
-    key:`workflow-${item.id}`,
-    label: workflowModelName(item),
-    type: 'workflow',
-    workflow: item,
-    flowModelClass: item.flowModelClass || '',
-    status: item.status,
-    versionLabel: workflowVersionLabel(item),
-    statusLabel: workflowStatusLabel(item.status),
-  }))
-  if (!children.length) {
-    children.push({
-      key: `workflow-empty-${group.key}`,
-      type: 'empty-hint',
-      label: group.key === 'active' ? '暂无已启用流程' : '暂无草稿流程',
-    })
+  if (!group.children.length) {
+    return {
+      key: `workflow-group-${group.key}`,
+      label: group.label,
+      type: 'group-header',
+      groupKey: group.key,
+      count: 0,
+      children: [{
+        key: `workflow-empty-${group.key}`,
+        type: 'empty-hint',
+        label: group.key === 'active' ? '暂无已启用流程' : '暂无草稿流程',
+      }],
+    }
   }
+  const byClass = new Map<string, any[]>()
+  for (const item of group.children) {
+    const cls = String(item.flowModelClass || '').trim()
+    if (!byClass.has(cls)) byClass.set(cls, [])
+    byClass.get(cls)!.push(item)
+  }
+  const classKeys = Array.from(byClass.keys()).sort((a, b) => {
+    if (!a && !b) return 0
+    if (!a) return 1
+    if (!b) return -1
+    return a.localeCompare(b, 'zh-CN')
+  })
+  const categoryNodes = classKeys.map(cls => {
+    const items = byClass.get(cls) || []
+    return {
+      key: `workflow-cat-${group.key}-${cls || '__uncategorized__'}`,
+      label: cls || '未分类',
+      type: 'category',
+      groupKey: group.key,
+      flowModelClass: cls,
+      count: items.length,
+      children: items.map(item => ({
+        key: `workflow-${item.id}`,
+        label: workflowModelName(item),
+        type: 'workflow',
+        workflow: item,
+        flowModelClass: cls,
+        status: item.status,
+        versionLabel: workflowVersionLabel(item),
+        statusLabel: workflowStatusLabel(item.status),
+      })),
+    }
+  })
   return {
     key: `workflow-group-${group.key}`,
     label: group.label,
     type: 'group-header',
+    groupKey: group.key,
     count: group.children.length,
-    children,
+    children: categoryNodes,
   }
 }))
+
+function queryFlowClasses(queryString: string, cb: (results: Array<{ value: string }>) => void) {
+  const q = String(queryString || '').trim().toLowerCase()
+  const list = workflowClasses.value
+    .filter(cls => !q || cls.toLowerCase().includes(q))
+    .map(cls => ({ value: cls }))
+  cb(list)
+}
 
 function newDraftKey() {
   return 'draft-'+Date.now()+'-'+Math.random().toString(36).slice(2, 8)
@@ -761,7 +866,7 @@ function onNameInput(event: Event) {
 }
 
 function onFlowClassChange(value: unknown) {
-  form.flowModelClass = value ? String(value).trim() : ''
+  form.flowModelClass = value == null ? '' : String(value)
   markDirty()
 }
 
@@ -929,6 +1034,7 @@ function stripNodeName(title = '', nodeName = '') {
 }
 
 function focusFlowName() {
+  inspectorOpen.value = true
   basicConfigOpen.value = true
   nextTick(() => nameInput.value?.focus())
 }
@@ -945,6 +1051,7 @@ async function runValidation() {
   closeElementDrawer()
   if (checking.value) return
   if (!ensureFlowName()) return
+  inspectorOpen.value = true
   validating.value = true
   simulating.value = false
   checkPhase.value = 'structure'
@@ -1100,7 +1207,9 @@ function snapDraggedNode(event: any) {
 
 function onNodeDragStop(event: any) {
   snapDraggedNode(event)
-  persistLayout()
+  if (!dirty.value && form.id) {
+    persistLayout()
+  }
 }
 
 function rebuildCanvas(layout = readLayout()) {
@@ -1358,7 +1467,6 @@ function addResource(data:any, position = suggestedPosition()) {
   selectedNodeName.value = node.name
   selectedEdgeId.value = ''
   syncEdges()
-  persistLayout()
 }
 
 function syncEdges() {
@@ -1530,14 +1638,13 @@ async function removeSelectedNode() {
   closeElementDrawer()
   markDirty()
   syncEdges()
-  persistLayout()
 }
 
 function autoLayout() {
   if (!canEdit.value) return
   const layout = buildWorkflowAutoLayout(form.nodesDef, executionConnections.value, form.portConnections)
   flowNodes.value = buildFlowNodes(form.nodesDef, layout)
-  persistLayout()
+  if (!dirty.value) persistLayout()
   void nextTick(() => {
     updateNodeInternals(flowNodes.value.map(node => node.id))
     fitCanvas()
@@ -1545,7 +1652,7 @@ function autoLayout() {
 }
 
 function fitCanvas() {
-  if (flowNodes.value.length) void fitView({ padding:0.2, duration:260 })
+  if (flowNodes.value.length) void fitView({ padding: 0.14, minZoom: 0.25, maxZoom: 1.0, duration: 260 })
 }
 
 function modelById(id:any) {
@@ -1849,7 +1956,7 @@ async function openWorkflowFromQuery() {
 async function loadWorkflow(id:number | null) {
   if (!id) return
   const previousId = form.id || null
-  if (Number(id) === Number(previousId)) return
+  if (Number(id) === Number(previousId) && !dirty.value) return
   if (!await confirmDiscardChanges()) {
     openedWorkflowId.value = previousId
     return
@@ -1906,6 +2013,14 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', handleBeforeUnl
   border-radius: var(--sl-radius-lg, 10px);
   overflow: hidden;
   box-shadow: var(--sl-shadow-container);
+}
+
+.designer-grid.is-inspector-collapsed {
+  grid-template-columns: 270px minmax(0, 1fr);
+}
+
+.designer-grid.is-inspector-collapsed .canvas-panel {
+  border-right: 0;
 }
 
 .resource-panel,
@@ -2103,8 +2218,69 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', handleBeforeUnl
   background: var(--sl-text-secondary, #64748b);
 }
 
+.status-chip.is-active {
+  border-color: #bbf7d0;
+  background: #f0fdf4;
+  color: #15803d;
+}
+
 .status-chip.is-active .chip-dot {
   background: var(--sl-success, #16a34a);
+}
+
+.version-chip {
+  font-family: var(--sl-font-mono);
+  font-weight: 600;
+  color: #475569;
+  background: #f1f5f9;
+}
+
+.class-chip {
+  max-width: 112px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-color: #99f6e4;
+  background: #f0fdfa;
+  color: #0f766e;
+  font-weight: 600;
+}
+
+.cmd-divider {
+  width: 1px;
+  height: 14px;
+  margin: 0 2px;
+  background: #e2e8f0;
+  flex: none;
+}
+
+.btn-new-flow {
+  border-color: #bfdbfe !important;
+  background: #eff6ff !important;
+  color: #1d4ed8 !important;
+  font-weight: 600;
+}
+
+.btn-new-flow:hover:not(:disabled) {
+  border-color: #93c5fd !important;
+  background: #dbeafe !important;
+}
+
+.btn-ai-gen {
+  border-color: #ddd6fe !important;
+  background: #f5f3ff !important;
+  color: #6d28d9 !important;
+  font-weight: 500;
+}
+
+.btn-ai-gen:hover:not(:disabled) {
+  border-color: #c4b5fd !important;
+  background: #ede9fe !important;
+}
+
+.btn-edit-flow {
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
+  font-weight: 600;
 }
 
 .error-badge {
@@ -2157,7 +2333,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', handleBeforeUnl
   position: relative;
   min-height: 0;
   flex: 1;
-  background: var(--sl-bg-page);
+  background: #f8fafc;
 }
 
 .flow-stage.is-json-drop-active {
@@ -2202,17 +2378,25 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', handleBeforeUnl
 
 .canvas-floating-controls {
   position: absolute;
-  top: 8px;
-  left: 8px;
+  top: 10px;
+  left: 10px;
   z-index: 15;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 8px;
-  border: 1px solid var(--sl-border-base, #e2e8f0);
-  border-radius: var(--sl-radius-sm, 6px);
-  background: #ffffff;
-  box-shadow: var(--sl-shadow-sm);
+  padding: 5px 10px;
+  border: 1px solid rgba(203, 213, 225, 0.85);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+}
+
+.control-divider {
+  width: 1px;
+  height: 16px;
+  background: #e2e8f0;
+  flex: none;
 }
 
 .control-bar-label {
@@ -2281,6 +2465,23 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', handleBeforeUnl
 .flow-control-tool .tool-icon.aggregate {
   background: #f5f3ff;
   color: #6d28d9;
+}
+
+.flow-control-tool .tool-icon.subflow {
+  background: #f0fdfa;
+  color: #0f766e;
+}
+
+.flow-control-tool.is-slot-tool {
+  border-style: dashed;
+  border-color: #99f6e4;
+  background: #f0fdfa;
+  color: #0f766e;
+}
+
+.flow-control-tool.is-slot-tool:hover:not(:disabled) {
+  border-color: #0d9488;
+  background: #ccfbf1;
 }
 
 .flow-control-tool .tool-name {
@@ -2506,9 +2707,9 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', handleBeforeUnl
 }
 
 .overview-status-tag.is-active {
-  background: #eff6ff;
-  color: var(--sl-primary, #2563eb);
-  border: 1px solid #bfdbfe;
+  background: #f0fdf4;
+  color: #15803d;
+  border: 1px solid #bbf7d0;
 }
 
 /* 1. 扁平区块 */
@@ -2612,77 +2813,120 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', handleBeforeUnl
 }
 
 .identity-block {
-  padding: 8px 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 12px 14px;
+  background: #ffffff;
+}
+
+.prop-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.prop-field-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.prop-field-head label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--sl-text-heading, #0f172a);
+}
+
+.prop-required {
+  font-size: 10px;
+  font-weight: 600;
+  color: #dc2626;
+  background: #fef2f2;
+  padding: 0 5px;
+  border-radius: 3px;
+  line-height: 16px;
+}
+
+.prop-optional {
+  font-size: 10.5px;
+  color: #94a3b8;
 }
 
 .id-name,
 .id-desc {
   width: 100%;
-  border: 0;
+  box-sizing: border-box;
+  border: 1px solid #e2e8f0;
   outline: none;
-  background: transparent;
+  background: #ffffff;
   font-family: inherit;
-  border-radius: 4px;
+  border-radius: 6px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
 }
 
 .id-name {
-  font-size: 16px;
-  font-weight: 650;
+  font-size: 13px;
+  font-weight: 600;
   color: var(--sl-text-heading, #0f172a);
-  line-height: 1.35;
-  padding: 2px 4px;
-  margin: 0 -4px;
+  line-height: 1.4;
+  padding: 6px 9px;
+  margin: 0;
 }
 
 .id-desc {
-  resize: none;
-  font-size: 12.5px;
-  color: var(--sl-text-secondary, #64748b);
+  resize: vertical;
+  font-size: 12px;
+  color: var(--sl-text-body, #334155);
   line-height: 1.5;
-  padding: 4px 4px 0;
-  margin: 2px -4px 0;
-  min-height: 76px;
+  padding: 7px 9px;
+  margin: 0;
+  min-height: 68px;
 }
 
-.id-name:hover,
-.id-name:focus,
-.id-desc:hover,
-.id-desc:focus {
-  background: #f8fafc;
+.id-name:hover:not(:disabled),
+.id-desc:hover:not(:disabled) {
+  border-color: #cbd5e1;
 }
 
 .id-name:focus,
 .id-desc:focus {
-  box-shadow: inset 0 0 0 1px #cbd5e1;
+  border-color: var(--sl-primary, #2563eb);
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12);
+  background: #ffffff;
 }
 
 .id-name.is-invalid {
-  box-shadow: inset 0 0 0 1px #fecaca;
+  border-color: #fca5a5;
+  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.1);
   background: #fef2f2;
 }
 
 .name-missing-hint {
-  margin: 6px 0 0;
+  margin: 0;
   color: var(--sl-danger, #dc2626);
-  font-size: 12px;
-  line-height: 1.5;
+  font-size: 11px;
+  line-height: 1.4;
 }
 
 .id-name:disabled,
 .id-desc:disabled {
   cursor: default;
-  background: transparent;
+  background: #f8fafc;
+  color: #475569;
+  border-color: #eef2f6;
 }
 
 .id-name:disabled:hover,
 .id-desc:disabled:hover {
-  background: transparent;
+  background: #f8fafc;
 }
 
 .id-name::placeholder,
 .id-desc::placeholder {
   color: #94a3b8;
-  font-weight: 500;
+  font-weight: 400;
 }
 
 .check-progress {
@@ -3225,6 +3469,10 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', handleBeforeUnl
     grid-template-columns: 240px minmax(0, 1fr) 280px;
   }
 
+  .designer-grid.is-inspector-collapsed {
+    grid-template-columns: 240px minmax(0, 1fr);
+  }
+
   .flow-title-row > strong {
     max-width: 160px;
   }
@@ -3271,30 +3519,112 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', handleBeforeUnl
 .history-latest-btn:hover {
   text-decoration: underline;
 }
-.flow-class-row {
+.flow-class-select {
+  width: 100%;
+}
+.group-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+  background: #94a3b8;
+}
+.group-status-dot.is-active {
+  background: #16a34a;
+}
+.t-icon.category-icon.is-named-class {
+  color: #0f766e;
+}
+.node-type-category.is-uncategorized .category-icon,
+.node-type-category.is-uncategorized .category-label {
+  color: #94a3b8;
+}
+.category-label {
+  font-weight: 600;
+  color: #334155;
+}
+.t-slot-hint {
+  display: none;
+  font-size: 10px;
+  font-weight: 600;
+  color: #0f766e;
+  background: #f0fdfa;
+  border: 1px dashed #99f6e4;
+  border-radius: 3px;
+  padding: 0 4px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.t-row:hover .t-slot-hint {
+  display: inline-flex;
+}
+.t-badge.version-badge {
+  font-family: var(--sl-font-mono);
+  font-size: 10px;
+  color: #64748b;
+  background: #f1f5f9;
+}
+.tree-footer-hint {
+  flex: none;
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-top: 6px;
-}
-.flow-class-label {
-  flex: 0 0 auto;
-  font-size: 12px;
-  color: var(--sl-text-secondary, #64748b);
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  border-top: 1px solid var(--sl-border-base, #e2e8f0);
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 10.5px;
   white-space: nowrap;
 }
-.flow-class-select {
-  flex: 1;
-  min-width: 0;
+.tree-footer-hint i {
+  font-style: normal;
+  color: #cbd5e1;
 }
-.t-badge.class-badge {
-  max-width: 72px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  background: #eef2ff;
-  color: #4338ca;
-  border: 1px solid #c7d2fe;
+.inspector-titlebar {
+  justify-content: space-between;
+}
+.inspector-close-btn {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #64748b;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+.inspector-close-btn:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+.btn-inspector-toggle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.btn-inspector-toggle.is-open {
+  border-color: #bfdbfe !important;
+  background: #eff6ff !important;
+  color: #1d4ed8 !important;
+  font-weight: 600;
+}
+.inspector-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+}
+.inspector-dot.is-error {
+  background: #dc2626;
+}
+.inspector-dot.is-pass {
+  background: #16a34a;
 }
 </style>
 

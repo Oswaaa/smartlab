@@ -1,5 +1,5 @@
 <template>
-  <div class="canvas-node" :class="[{ selected, warning: issues.length, compact: isCompact, readonly, unbound: showUnboundState }, meta.className, statusClass]" :style="nodeDimensions">
+  <div class="canvas-node" :class="[{ selected, warning: issues.length, compact: isCompact, readonly, unbound: showUnboundState, 'is-dynamic-slot': isDynamicSubflowSlot }, meta.className, statusClass]" :style="nodeDimensions">
     <div class="handle-layer input-interfaces">
       <el-tooltip
         v-for="(item, index) in controlInputs"
@@ -280,6 +280,7 @@ const showBindingLine = computed(() => {
   return props.overlay?.bound === true || props.overlay?.bound === false || Boolean(props.overlay?.boundLabel)
 })
 const showUnboundState = computed(() => showBindingLine.value && !props.overlay?.bound)
+const isDynamicSubflowSlot = computed(() => props.node?.nodeType === 'SUBFLOW_NODE' && (!props.node?.subFlowModelId || Number(props.node.subFlowModelId) <= 0))
 
 function outputRowText(item: Item) {
   return formatWorkflowTriggerText(item) || '未配置触发条件'
@@ -329,6 +330,9 @@ function portLabelStyle(index: number, total: number) {
 .canvas-node.end .node-chip{background:#f1f2f4;color:#6b7280}
 .canvas-node.aggregate .node-chip{background:#f5f3ff;color:#6d28d9}
 .canvas-node.subflow .node-chip{background:#f0fdfa;color:#0f766e}
+.canvas-node.is-dynamic-slot{border:1.5px dashed #14b8a6;background:linear-gradient(180deg,#ffffff 0%,#f0fdfa 100%)}
+.canvas-node.is-dynamic-slot:hover{border-color:#0d9488}
+.canvas-node.is-dynamic-slot.selected{border-style:solid;border-color:#0d9488;box-shadow:0 0 0 3px rgba(13,148,136,.16),var(--sl-shadow-sm)}
 .node-title{min-width:0;flex:1}
 .node-name{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--sl-text-heading,#1f2329);font-size:13px;font-weight:600;line-height:1.25}
 .compact .node-name{font-size:12.5px}

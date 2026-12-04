@@ -112,18 +112,17 @@
             <strong>限定流程类别</strong>
             <span>（创建任务时只列出该类别下已启用的子流程）</span>
           </div>
-          <el-select
+          <el-autocomplete
             :model-value="node.subFlowModelClass || ''"
-            filterable
-            allow-create
-            default-first-option
+            :fetch-suggestions="queryFlowClasses"
+            :trigger-on-focus="true"
             clearable
+            maxlength="60"
             :disabled="readonly"
-            placeholder="选择或输入流程类别，如：拿取石英管"
+            placeholder="直接输入或选择流程类别，如：拿取石英管"
             @update:model-value="updateSubflowClass"
-          >
-            <el-option v-for="cls in workflowClasses" :key="cls" :label="cls" :value="cls" />
-          </el-select>
+            @select="item => updateSubflowClass(item?.value)"
+          />
         </div>
 
         <div v-else class="capability-selector-row">
@@ -234,8 +233,15 @@ function switchSubflowMode(mode: string) {
     if (first) updateFixedSubflow(Number(first.id))
   }
 }
+function queryFlowClasses(queryString: string, cb: (results: Array<{ value: string }>) => void) {
+  const q = String(queryString || '').trim().toLowerCase()
+  const list = (props.workflowClasses || [])
+    .filter(cls => !q || cls.toLowerCase().includes(q))
+    .map(cls => ({ value: cls }))
+  cb(list)
+}
 function updateSubflowClass(value: unknown) {
-  publish({ ...props.node, subFlowModelId: null, subFlowModelClass: value ? String(value).trim() : '' })
+  publish({ ...props.node, subFlowModelId: null, subFlowModelClass: value == null ? '' : String(value) })
 }
 function updateFixedSubflow(value: unknown) {
   const id = Number(value)
@@ -279,6 +285,7 @@ function updateDeviceInstance(value: unknown) {
   background: transparent;
 }
 .business-panel :deep(.el-select),
+.business-panel :deep(.el-autocomplete),
 .business-panel :deep(.el-input-number) {
   width: 100%;
 }

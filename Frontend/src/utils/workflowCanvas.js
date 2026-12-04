@@ -18,7 +18,7 @@ export function layoutKey(workflowId, draftKey = 'draft') {
   return `${LAYOUT_PREFIX}${workflowId ?? draftKey}`
 }
 
-export const WORKFLOW_LAYOUT_VERSION = 2
+export const WORKFLOW_LAYOUT_VERSION = 4
 
 export function unwrapStoredLayout(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
@@ -556,6 +556,17 @@ export function buildWorkflowAutoLayout(nodes = [], interfaceConnections = [], p
     if (!alignWithStart) leftoverBand += 1
   }
 
+  // Ensure END nodes sit at the far-right column of the workflow
+  const nonEndCols = validNodes
+    .filter(node => node.functionType !== 'END')
+    .map(node => columns.get(node.name) || 0)
+  const maxNonEndCol = nonEndCols.length ? Math.max(...nonEndCols) : 0
+  for (const node of validNodes) {
+    if (node.functionType === 'END') {
+      columns.set(node.name, Math.max(columns.get(node.name) || 0, maxNonEndCol + 1))
+    }
+  }
+
   const sizes = new Map(validNodes.map(node => [node.name, workflowCanvasNodeSize(node)]))
   const columnIds = [...new Set([...columns.values()])].sort((left, right) => left - right)
   const columnWidth = column => Math.max(0, ...validNodes.filter(node => columns.get(node.name) === column).map(node => sizes.get(node.name).width))
@@ -566,7 +577,7 @@ export function buildWorkflowAutoLayout(nodes = [], interfaceConnections = [], p
     xByColumn.set(column, x)
     const names = validNodes.filter(node => columns.get(node.name) === column).map(node => node.name)
     const nextNames = validNodes.filter(node => columns.get(node.name) === column + 1).map(node => node.name)
-    x += columnWidth(column) + 96 + Math.min(72, Math.max(0, maxParallelPortsBetween(names, nextNames, portConnections) - 1) * 18)
+    x += columnWidth(column) + 84 + Math.min(72, Math.max(0, maxParallelPortsBetween(names, nextNames, portConnections) - 1) * 18)
   }
 
   const layout = {}
@@ -753,6 +764,31 @@ function routeRightToLeft({ startX, startY, endX, endY, laneOffset, boxes, sourc
     const midX = findVerticalChannel((exitX + approachX) / 2 + lane, startY, endY, boxes)
     const forward = [[startX, startY], [midX, startY], [midX, endY], [endX, endY]]
     if (orthogonalClear(forward, boxes)) return simplifyPolyline(forward)
+  }
+
+  // Backward / loop edge (target node lies strictly to the left of source node):
+  // Route cleanly around the outer perimeter (bottom or top) of all nodes in the horizontal span
+  // to avoid cutting through inner branches or forward execution lines.
+  const isBackwardLoop = targetBox.x + targetBox.width < sourceBox.x - 8
+  if (isBackwardLoop) {
+    const spanLeft = Math.min(approachX, sourceBox.x, targetBox.x) - ROUTE_PAD
+    const spanRight = Math.max(exitX, sourceBox.x + sourceBox.width, targetBox.x + targetBox.width) + ROUTE_PAD
+    const spanBoxes = [sourceBox, targetBox, ...(boxes || []).filter(b => b.x + b.width >= spanLeft && b.x <= spanRight)]
+    const spanMinY = Math.min(...spanBoxes.map(b => b.y))
+    const spanMaxY = Math.max(...spanBoxes.map(b => b.y + b.height))
+    const loopMargin = 32 + Math.abs(lane)
+    const sourceCenterY = sourceBox.y + sourceBox.height / 2
+    const targetCenterY = targetBox.y + targetBox.height / 2
+    const preferBottom = sourceCenterY >= targetCenterY
+    const outerCandidates = preferBottom
+      ? [spanMaxY + loopMargin, spanMinY - loopMargin]
+      : [spanMinY - loopMargin, spanMaxY + loopMargin]
+    for (const preferredY of outerCandidates) {
+      const viaOuter = routeViaHorizontalChannel({
+        startX, startY, endX, endY, exitX, approachX, preferredY, boxes,
+      })
+      if (viaOuter) return viaOuter
+    }
   }
 
   const gap = verticalGap(sourceBox, targetBox)
